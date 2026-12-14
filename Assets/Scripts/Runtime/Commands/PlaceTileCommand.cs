@@ -41,9 +41,10 @@ namespace Runtime.Commands
         }
       }
 
-      // 3. Update totals & advance turn
+      // 3. Update totals, deal next deterministic tile & advance turn
       state.RecalculateScores();
       state.ActivePlayerId = state.ActivePlayerId == ProximityGameState.Player1Id ? ProximityGameState.Player2Id : ProximityGameState.Player1Id;
+      state.DrawNextTile();
       state.SimulationTick++;
     }
 
