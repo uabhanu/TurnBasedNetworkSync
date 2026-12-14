@@ -116,12 +116,16 @@ namespace Runtime.State
 
     public uint SimulationTick;
     public byte ActivePlayerId;
+    public byte NextTileValue;
+    public XorShift32 TileDealer;
 
     public ByteBuffer96 Owners;
     public ByteBuffer96 Values;
 
     public ushort ScoreP1;
     public ushort ScoreP2;
+
+    public void DrawNextTile() { NextTileValue = TileDealer.NextTileValue(); }
 
     public void RecalculateScores()
     {
@@ -139,10 +143,10 @@ namespace Runtime.State
       ScoreP2 = s2;
     }
 
-    public readonly bool Equals(ProximityGameState other) { return SimulationTick == other.SimulationTick && ActivePlayerId == other.ActivePlayerId && ScoreP1 == other.ScoreP1 && ScoreP2 == other.ScoreP2 && Owners.Equals(other.Owners) && Values.Equals(other.Values); }
+    public readonly bool Equals(ProximityGameState other) { return SimulationTick == other.SimulationTick && ActivePlayerId == other.ActivePlayerId && NextTileValue == other.NextTileValue && TileDealer.Equals(other.TileDealer) && ScoreP1 == other.ScoreP1 && ScoreP2 == other.ScoreP2 && Owners.Equals(other.Owners) && Values.Equals(other.Values); }
 
     public readonly override bool Equals(object obj) => obj is ProximityGameState other && Equals(other);
 
-    public readonly override int GetHashCode() => HashCode.Combine(SimulationTick , ActivePlayerId , ScoreP1 , ScoreP2 , Owners , Values);
+    public readonly override int GetHashCode() => HashCode.Combine(SimulationTick , ActivePlayerId , NextTileValue , TileDealer , ScoreP1 , ScoreP2 , Owners , Values);
   }
 }
