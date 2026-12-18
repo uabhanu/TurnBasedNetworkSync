@@ -52,12 +52,10 @@ namespace Runtime.Presentation
 
     [Header("SOAP Event Channels")]
     [SerializeField] private ScriptableEventInt _cellSelectedEvent;
-
     [SerializeField] private ScriptableEventProximityGameState _stateUpdatedEvent;
 
     [Header("Board Palette")]
     [SerializeField] private Color _backdropColour = new Color32(BackdropRed , BackdropGreen , BackdropBlue , FullChannel);
-
     [SerializeField] private Color _boardFrameColour = new Color32(FrameRed , FrameGreen , FrameBlue , FullChannel);
     [SerializeField] private Color _emptyCellColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
     [SerializeField] private Color _emptyTextColour = new Color32(DarkTextChannel , DarkTextChannel , DarkTextChannel , FullChannel);
@@ -68,8 +66,10 @@ namespace Runtime.Presentation
 
     [Header("Hover Preview")]
     [SerializeField , Range(MinAlpha , MaxAlpha)] private float _hoverBackgroundAlpha = DefaultHoverBackgroundAlpha;
-
     [SerializeField , Range(MinAlpha , MaxAlpha)] private float _hoverTextAlpha = DefaultHoverTextAlpha;
+    
+    [Header("Layout Options")]
+    [SerializeField] private bool _showBuiltInNextTileHeader = true;
 
     private ProximityBoardPresenter _presenter;
     private ProximityCellElement[] _cells;
@@ -263,6 +263,12 @@ namespace Runtime.Presentation
 
       headerRow.Add(captionLabel);
       headerRow.Add(_nextTilePreviewLabel);
+      
+      if(!_showBuiltInNextTileHeader)
+      {
+        headerRow.style.display = DisplayStyle.None;
+      }
+      
       return headerRow;
     }
 
