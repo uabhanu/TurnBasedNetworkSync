@@ -60,9 +60,17 @@ namespace Runtime.Commands
       if(nOwner == placerId)
       {
         byte currentVal = state.Values[nIndex];
-        if(currentVal < ProximityGameState.MaxCellValue) { state.Values[nIndex] = (byte)(currentVal + ProximityGameState.FriendlyBuffIncrement); }
+        if(currentVal < ProximityGameState.MaxCellValue)
+        {
+          state.Values[nIndex] = (byte)(currentVal + ProximityGameState.FriendlyBuffIncrement);
+          state.RecordBuffUp(placerId);
+        }
       }
-      else if(placerValue > state.Values[nIndex]) { state.Owners[nIndex] = placerId; }
+      else if(placerValue > state.Values[nIndex])
+      {
+        state.Owners[nIndex] = placerId;
+        state.RecordCapture(placerId , nOwner);
+      }
     }
 
     public readonly bool Equals(PlaceTileCommand other) { return CommandId == other.CommandId && TargetTick == other.TargetTick && PlayerId == other.PlayerId && CellIndex == other.CellIndex && TileValue == other.TileValue; }
