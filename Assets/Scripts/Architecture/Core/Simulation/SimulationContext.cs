@@ -1,17 +1,16 @@
-namespace Runtime.Core.Simulation
+namespace Architecture.Core.Simulation
 {
-  using Architecture.Core.Simulation;
   using System;
   using System.Collections.Generic;
 
   public sealed class SimulationContext : ISimulationContext
   {
+    private readonly Dictionary<ushort , EntityState> _entities;
+    private readonly ushort[,] _nodeGrid;
+    
     public uint CurrentTick{get; private set;}
     public byte ActivePlayerId{get; private set;}
     public int TurnNumber{get; private set;}
-
-    private readonly Dictionary<ushort , EntityState> _entities;
-    private readonly ushort[,] _nodeGrid;
 
     public SimulationContext(int initialCapacity = SimulationConstants.DefaultEntityCapacity)
     {

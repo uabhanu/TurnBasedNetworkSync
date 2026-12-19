@@ -79,27 +79,15 @@ namespace Runtime.Presentation
     private const string SimulationTickCaptionText = "SIMULATION TICK";
     private const string SimulatedRttCaptionText = "SIMULATED RTT";
     private const string RollbackCountCaptionText = "ROLLBACK COUNT";
-
-    [Header("UI Toolkit Renderer")]
-    [SerializeField] private PanelRenderer _panelRenderer;
-
-    [Header("SOAP Event Channels")]
-    [SerializeField] private ScriptableEventProximityGameState _stateUpdatedEvent;
-
-    [SerializeField] private ScriptableEventNetworkDiagnosticsSnapshot _diagnosticsUpdatedEvent;
-
-    [Header("HUD Palette")]
-    [SerializeField] private Color _cardBackgroundColour = new Color32(CardRed , CardGreen , CardBlue , CardAlpha);
-
-    [SerializeField] private Color _inactiveBorderColour = new Color32(InactiveBorderRed , InactiveBorderGreen , InactiveBorderBlue , FullChannel);
-    [SerializeField] private Color _mutedTextColour = new Color32(MutedTextRed , MutedTextGreen , MutedTextBlue , FullChannel);
-    [SerializeField] private Color _primaryTextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
-    [SerializeField] private Color _diagnosticsValueColour = new Color32(DiagnosticsValueRed , DiagnosticsValueGreen , DiagnosticsValueBlue , FullChannel);
-    [SerializeField] private Color _player1Colour = new Color32(Player1Red , Player1Green , Player1Blue , FullChannel);
-    [SerializeField] private Color _player1TextColour = new Color32(Player1TextRed , Player1TextGreen , Player1TextBlue , FullChannel);
-    [SerializeField] private Color _player2Colour = new Color32(Player2Red , Player2Green , Player2Blue , FullChannel);
-    [SerializeField] private Color _player2TextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
-
+    
+    private bool _hasReceivedState;
+    private bool _hasReceivedDiagnostics;
+    private bool _hasRenderedInitialState;
+    private bool _hasRenderedInitialDiagnostics;
+    private bool _isHudInitialised;
+    
+    private int _uiVersion = UninitialisedUIVersion;
+    
     private ProximityHudPresenter _presenter;
     private VisualElement _player1Card;
     private VisualElement _player2Card;
@@ -117,19 +105,29 @@ namespace Runtime.Presentation
     private Label _simulatedRttLabel;
     private Label _rollbackCountLabel;
 
-    private ProximityGameState _lastRenderedState;
     private NetworkDiagnosticsSnapshot _lastRenderedDiagnostics;
-    private bool _hasReceivedState;
-    private bool _hasReceivedDiagnostics;
-    private bool _hasRenderedInitialState;
-    private bool _hasRenderedInitialDiagnostics;
-    private bool _isHudInitialised;
-    private int _uiVersion = UninitialisedUIVersion;
+    private ProximityGameState _lastRenderedState;
 
+    [Header("UI Toolkit Renderer")]
+    [SerializeField] private PanelRenderer _panelRenderer;
+
+    [Header("SOAP Event Channels")]
+    [SerializeField] private ScriptableEventProximityGameState _stateUpdatedEvent;
+    [SerializeField] private ScriptableEventNetworkDiagnosticsSnapshot _diagnosticsUpdatedEvent;
+
+    [Header("HUD Palette")]
+    [SerializeField] private Color _cardBackgroundColour = new Color32(CardRed , CardGreen , CardBlue , CardAlpha);
+    [SerializeField] private Color _inactiveBorderColour = new Color32(InactiveBorderRed , InactiveBorderGreen , InactiveBorderBlue , FullChannel);
+    [SerializeField] private Color _mutedTextColour = new Color32(MutedTextRed , MutedTextGreen , MutedTextBlue , FullChannel);
+    [SerializeField] private Color _primaryTextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
+    [SerializeField] private Color _diagnosticsValueColour = new Color32(DiagnosticsValueRed , DiagnosticsValueGreen , DiagnosticsValueBlue , FullChannel);
+    [SerializeField] private Color _player1Colour = new Color32(Player1Red , Player1Green , Player1Blue , FullChannel);
+    [SerializeField] private Color _player1TextColour = new Color32(Player1TextRed , Player1TextGreen , Player1TextBlue , FullChannel);
+    [SerializeField] private Color _player2Colour = new Color32(Player2Red , Player2Green , Player2Blue , FullChannel);
+    [SerializeField] private Color _player2TextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
+    
     public ScriptableEventProximityGameState StateUpdatedEvent{get => _stateUpdatedEvent; set => _stateUpdatedEvent = value;}
-
     public ScriptableEventNetworkDiagnosticsSnapshot DiagnosticsUpdatedEvent{get => _diagnosticsUpdatedEvent; set => _diagnosticsUpdatedEvent = value;}
-
     public string DisplayedP1ScoreText => _p1ScoreLabel != null ? _p1ScoreLabel.text : string.Empty;
     public string DisplayedP1BuffsText => _p1BuffsLabel != null ? _p1BuffsLabel.text : string.Empty;
     public string DisplayedP1CapturesText => _p1CapturesLabel != null ? _p1CapturesLabel.text : string.Empty;

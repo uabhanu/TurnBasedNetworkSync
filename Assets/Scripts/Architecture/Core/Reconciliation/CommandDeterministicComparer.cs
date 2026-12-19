@@ -1,18 +1,18 @@
-using System.Collections.Generic;
-using Architecture.Contracts;
-
 namespace Architecture.Core.Reconciliation
 {
+  using Contracts;
+  using System.Collections.Generic;
+
   /// <summary>
-  /// Enforces Marmalade Studios deterministic command ordering:
-  /// 1. Target Tick (Ascending)
-  /// 2. Network Timestamp (Ascending)
-  /// 3. Sequence Type Tag (Ascending)
-  /// 4. Player/Client ID (Ascending - absolute tie breaker)
+  ///   Enforces Marmalade Studios deterministic command ordering:
+  ///   1. Target Tick (Ascending)
+  ///   2. Network Timestamp (Ascending)
+  ///   3. Sequence Type Tag (Ascending)
+  ///   4. Player/Client ID (Ascending - absolute tie breaker)
   /// </summary>
   public sealed class CommandDeterministicComparer : IComparer<ICommand>
   {
-    public static readonly CommandDeterministicComparer Instance = new CommandDeterministicComparer();
+    public static readonly CommandDeterministicComparer Instance = new();
 
     public int Compare(ICommand x , ICommand y)
     {

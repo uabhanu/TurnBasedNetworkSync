@@ -15,7 +15,6 @@ namespace Runtime.Simulation
     private ProximityGameState _currentState;
     private uint _rollbackCount;
     private bool _isInitialised;
-
     
     public const int DefaultSnapshotCapacity = 64;
     public const int DefaultCommandLogCapacity = 256;public ProximityGameState CurrentState => _currentState;

@@ -4,7 +4,6 @@ namespace Tests.PlayMode.Simulation
   using Architecture.Core.Simulation;
   using Architecture.Events;
   using NUnit.Framework;
-  using Runtime.Core.Simulation;
   using Runtime.UI;
   using UnityEngine;
 

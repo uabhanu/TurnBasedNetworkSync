@@ -46,6 +46,17 @@ namespace Runtime.Presentation
     private const string BoardRootName = "proximity-board-root";
     private const string BoardGridName = "proximity-board-grid";
     private const string NextTileCaptionText = "NEXT TILE";
+    
+    private ProximityBoardPresenter _presenter;
+    private ProximityCellElement[] _cells;
+    private VisualElement _boardGridElement;
+    private Label _nextTilePreviewLabel;
+    private ProximityGameState _lastRenderedState;
+    private bool _hasReceivedState;
+    private bool _hasRenderedInitialState;
+    private int _rowCount;
+    private int _uiVersion = UninitialisedUIVersion;
+    private int _hoveredCellIndex = NoHoveredCellIndex;
 
     [Header("UI Toolkit Renderer")]
     [SerializeField] private PanelRenderer _panelRenderer;
@@ -71,21 +82,8 @@ namespace Runtime.Presentation
     [Header("Layout Options")]
     [SerializeField] private bool _showBuiltInNextTileHeader = true;
 
-    private ProximityBoardPresenter _presenter;
-    private ProximityCellElement[] _cells;
-    private VisualElement _boardGridElement;
-    private Label _nextTilePreviewLabel;
-    private ProximityGameState _lastRenderedState;
-    private bool _hasReceivedState;
-    private bool _hasRenderedInitialState;
-    private int _rowCount;
-    private int _uiVersion = UninitialisedUIVersion;
-    private int _hoveredCellIndex = NoHoveredCellIndex;
-
     public ScriptableEventInt CellSelectedEvent{get => _cellSelectedEvent; set => _cellSelectedEvent = value;}
-
     public ScriptableEventProximityGameState StateUpdatedEvent{get => _stateUpdatedEvent; set => _stateUpdatedEvent = value;}
-
     public int CellCount => _cells != null ? _cells.Length : ZeroCount;
     public int ColumnCount => ProximityGameState.Columns;
     public int RowCount => _rowCount;

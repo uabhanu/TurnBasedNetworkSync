@@ -1,4 +1,4 @@
-namespace Tests.Tests
+namespace Tests
 {
   using Architecture.Contracts;
   using NUnit.Framework;
