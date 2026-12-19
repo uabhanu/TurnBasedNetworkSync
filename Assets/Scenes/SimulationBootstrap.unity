@@ -691,11 +691,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c67ca80387054107a12d81fde2c3aec0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Runtime::Runtime.Presentation.LocalProximityBoardDriver
-  _cellSelectedEvent: {fileID: 11400000, guid: 7dca3ff6aafc61441b65cbb824a186ad, type: 2}
-  _stateUpdatedEvent: {fileID: 11400000, guid: 2153d2d78578ccd4bb9fc545d1d38169, type: 2}
-  _diagnosticsUpdatedEvent: {fileID: 11400000, guid: 85d774fe0d2e5ce40ba5099c78b78374, type: 2}
-  _matchSeed: 1337
-  _simulatedRttMs: 0
+  cellSelectedEvent: {fileID: 11400000, guid: 7dca3ff6aafc61441b65cbb824a186ad, type: 2}
+  diagnosticsUpdatedEvent: {fileID: 11400000, guid: 85d774fe0d2e5ce40ba5099c78b78374, type: 2}
+  stateUpdatedEvent: {fileID: 11400000, guid: 2153d2d78578ccd4bb9fc545d1d38169, type: 2}
+  matchSeed: 1337
+  simulatedRttMs: 0
+  commandLogCapacity: 256
+  snapshotCapacity: 64
 --- !u!4 &1588260888
 Transform:
   m_ObjectHideFlags: 0

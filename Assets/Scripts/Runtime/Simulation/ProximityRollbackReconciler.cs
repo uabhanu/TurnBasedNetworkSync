@@ -1,0 +1,109 @@
+namespace Runtime.Simulation
+{
+  using Commands;
+  using State;
+
+  public sealed class ProximityRollbackReconciler
+  {
+    private const uint InitialTick = 0u;
+    private const uint InitialRollbackCount = 0u;
+    private const uint RollbackIncrement = 1u;
+
+    private readonly ProximitySnapshotBuffer _snapshotBuffer;
+    private readonly ProximityCommandLog _commandLog;
+
+    private ProximityGameState _currentState;
+    private uint _rollbackCount;
+    private bool _isInitialised;
+
+    
+    public const int DefaultSnapshotCapacity = 64;
+    public const int DefaultCommandLogCapacity = 256;public ProximityGameState CurrentState => _currentState;
+    
+    public uint RollbackCount => _rollbackCount;
+    public int SnapshotCount => _snapshotBuffer.Count;
+    public int LoggedCommandCount => _commandLog.Count;
+    public bool IsInitialised => _isInitialised;
+
+    public ProximityRollbackReconciler(int snapshotCapacity = DefaultSnapshotCapacity , int commandLogCapacity = DefaultCommandLogCapacity)
+    {
+      _snapshotBuffer = new ProximitySnapshotBuffer(snapshotCapacity);
+      _commandLog = new ProximityCommandLog(commandLogCapacity);
+    }
+
+    public void Initialise(uint seed)
+    {
+      var initialState = new ProximityGameState { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new XorShift32(seed) };
+      initialState.DrawNextTile();
+
+      Initialise(in initialState);
+    }
+
+    public void Initialise(in ProximityGameState initialState)
+    {
+      _snapshotBuffer.Clear();
+      _commandLog.Clear();
+
+      _currentState = initialState;
+      _rollbackCount = InitialRollbackCount;
+      _isInitialised = true;
+
+      _snapshotBuffer.RecordSnapshot(_currentState.SimulationTick , in _currentState);
+    }
+
+    public bool TryGetSnapshot(uint tick , out ProximityGameState snapshot) { return _snapshotBuffer.TryGetSnapshot(tick , out snapshot); }
+
+    public bool TrySubmitCommand(in PlaceTileCommand command , out bool didRollback)
+    {
+      didRollback = false;
+
+      if(!_isInitialised) { return false; }
+
+      if(command.CellIndex >= ProximityGameState.TotalCells || command.TileValue < ProximityGameState.MinTileValue || command.TileValue > ProximityGameState.MaxTileValue) { return false; }
+
+      if(_commandLog.Contains(command.CommandId , command.PlayerId) || _commandLog.IsFull) { return false; }
+
+      int insertIndex = _commandLog.FindInsertionIndex(in command);
+      bool displacesExecutedCommand = insertIndex < _commandLog.Count && _commandLog.GetAppliedAtTick(insertIndex) != ProximityCommandLog.UnexecutedTick;
+
+      if(displacesExecutedCommand)
+      {
+        uint rollbackTick = _commandLog.GetAppliedAtTick(insertIndex);
+
+        if(!_snapshotBuffer.TryGetSnapshot(rollbackTick , out ProximityGameState restoredState)) { return false; }
+
+        _commandLog.TryInsertAt(insertIndex , in command);
+        _commandLog.ResetAppliedTicksFrom(insertIndex);
+        _currentState = restoredState;
+        _snapshotBuffer.TruncateAfter(rollbackTick);
+        _rollbackCount += RollbackIncrement;
+        didRollback = true;
+
+        ReplayFromIndex(insertIndex);
+        return true;
+      }
+
+      _commandLog.TryInsertAt(insertIndex , in command);
+
+      if(command.TargetTick <= _currentState.SimulationTick) { ReplayFromIndex(insertIndex); }
+
+      return true;
+    }
+
+    private void ReplayFromIndex(int startIndex)
+    {
+      for(int i = startIndex ; i < _commandLog.Count ; i++)
+      {
+        PlaceTileCommand loggedCommand = _commandLog.GetAt(i);
+
+        if(loggedCommand.TargetTick > _currentState.SimulationTick) { break; }
+
+        uint tickBefore = _currentState.SimulationTick;
+        _commandLog.SetAppliedAtTick(i , tickBefore);
+        loggedCommand.Execute(ref _currentState);
+
+        if(_currentState.SimulationTick != tickBefore) { _snapshotBuffer.RecordSnapshot(_currentState.SimulationTick , in _currentState); }
+      }
+    }
+  }
+}
