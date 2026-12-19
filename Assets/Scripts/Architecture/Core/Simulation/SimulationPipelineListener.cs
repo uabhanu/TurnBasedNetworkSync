@@ -1,56 +1,91 @@
 namespace Architecture.Core.Simulation
 {
   using Contracts;
+  using Events;
   using UnityEngine;
   using UnityEngine.Events;
-
-  /// <summary>
-  /// Decouples simulation event dispatches from scene/UI views via ScriptableObject channel subscriptions.
-  /// </summary>
+  
   [AddComponentMenu("TurnBasedSync/Architecture/Simulation Pipeline Listener")]
-  public class SimulationPipelineListener : MonoBehaviour , ISimulationPipelineListener
+  public sealed class SimulationPipelineListener : MonoBehaviour , ISimulationPipelineListener
   {
-    [SerializeField] private SimulationPipelineChannel pipelineChannel;
-    [SerializeField] private UnityEvent<uint> onTickDispatched;
+    [Header("SOAP Event Channels")]
+    [SerializeField] private ScriptableEventICommand commandSubmittedEvent;
+    [SerializeField] private ScriptableEventUint tickDispatchedEvent;
+
+    [Header("Unity Event Callbacks")]
     [SerializeField] private UnityEvent<ICommand> onCommandSubmitted;
+    [SerializeField] private UnityEvent<uint> onTickDispatched;
 
-    public bool IsListening => pipelineChannel && enabled;
+    public bool IsListening => enabled && (commandSubmittedEvent || tickDispatchedEvent);
 
-    public SimulationPipelineChannel Channel
+    public ScriptableEventICommand CommandSubmittedEvent
     {
-      get => pipelineChannel;
+      get => commandSubmittedEvent;
       set
       {
-        if(enabled && pipelineChannel) { Unsubscribe(); }
+        if(enabled && commandSubmittedEvent) { UnsubscribeCommandSubmitted(); }
 
-        pipelineChannel = value;
+        commandSubmittedEvent = value;
 
-        if(enabled && pipelineChannel) { Subscribe(); }
+        if(enabled && commandSubmittedEvent) { SubscribeCommandSubmitted(); }
       }
     }
 
-    private void OnEnable() { Subscribe(); }
+    public ScriptableEventUint TickDispatchedEvent
+    {
+      get => tickDispatchedEvent;
+      set
+      {
+        if(enabled && tickDispatchedEvent) { UnsubscribeTickDispatched(); }
 
-    private void OnDisable() { Unsubscribe(); }
+        tickDispatchedEvent = value;
 
-    public void HandleTickDispatched(uint tick) { onTickDispatched?.Invoke(tick); }
+        if(enabled && tickDispatchedEvent) { SubscribeTickDispatched(); }
+      }
+    }
+
+    private void OnEnable()
+    {
+      SubscribeCommandSubmitted();
+      SubscribeTickDispatched();
+    }
+
+    private void OnDisable()
+    {
+      UnsubscribeCommandSubmitted();
+      UnsubscribeTickDispatched();
+    }
 
     public void HandleCommandSubmitted(ICommand command) { onCommandSubmitted?.Invoke(command); }
 
-    private void Subscribe()
-    {
-      if(!pipelineChannel) { return; }
+    public void HandleTickDispatched(uint tick) { onTickDispatched?.Invoke(tick); }
 
-      pipelineChannel.TickDispatched += HandleTickDispatched;
-      pipelineChannel.CommandSubmitted += HandleCommandSubmitted;
+    private void SubscribeCommandSubmitted()
+    {
+      if(!commandSubmittedEvent) { return; }
+
+      commandSubmittedEvent.OnRaised += HandleCommandSubmitted;
     }
 
-    private void Unsubscribe()
+    private void UnsubscribeCommandSubmitted()
     {
-      if(!pipelineChannel) { return; }
+      if(!commandSubmittedEvent) { return; }
 
-      pipelineChannel.TickDispatched -= HandleTickDispatched;
-      pipelineChannel.CommandSubmitted -= HandleCommandSubmitted;
+      commandSubmittedEvent.OnRaised -= HandleCommandSubmitted;
+    }
+
+    private void SubscribeTickDispatched()
+    {
+      if(!tickDispatchedEvent) { return; }
+
+      tickDispatchedEvent.OnRaised += HandleTickDispatched;
+    }
+
+    private void UnsubscribeTickDispatched()
+    {
+      if(!tickDispatchedEvent) { return; }
+
+      tickDispatchedEvent.OnRaised -= HandleTickDispatched;
     }
   }
 }
