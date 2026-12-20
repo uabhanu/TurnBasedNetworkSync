@@ -4,17 +4,19 @@ namespace Architecture.Core.Reconciliation
   using System;
 
   /// <summary>
-  /// Stateless execution reversal service restoring past simulation frames from a snapshot buffer without heap allocations.
+  ///   Stateless execution reversal service restoring past simulation frames from a snapshot buffer without heap allocations.
   /// </summary>
   public sealed class ExecutionReversalRoutine : IExecutionReversalRoutine
   {
-    public static readonly ExecutionReversalRoutine Instance = new ExecutionReversalRoutine();
+    private const int EmptyCount = 0;
+
+    public static readonly ExecutionReversalRoutine Instance = new();
 
     public bool TryRevertToTick(uint targetTick , IStateSnapshotBuffer snapshotBuffer , out StateSnapshotFrame restoredFrame)
     {
       if(snapshotBuffer == null) { throw new ArgumentNullException(nameof(snapshotBuffer)); }
 
-      if(snapshotBuffer.Count == 0 || targetTick > snapshotBuffer.LatestTick)
+      if(snapshotBuffer.Count == EmptyCount || targetTick > snapshotBuffer.LatestTick)
       {
         restoredFrame = default;
         return false;

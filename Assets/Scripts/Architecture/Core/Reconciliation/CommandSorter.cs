@@ -1,9 +1,9 @@
-using System;
-using System.Collections.Generic;
-using Architecture.Contracts;
-
 namespace Architecture.Core.Reconciliation
 {
+  using Contracts;
+  using System;
+  using System.Collections.Generic;
+
   public static class CommandSorter
   {
     public static void SortInPlace(List<ICommand> commands)

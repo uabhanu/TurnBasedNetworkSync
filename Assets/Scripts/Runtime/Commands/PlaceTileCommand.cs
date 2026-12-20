@@ -7,9 +7,9 @@ namespace Runtime.Commands
   [StructLayout(LayoutKind.Sequential , Pack = 1)]
   public struct PlaceTileCommand : IEquatable<PlaceTileCommand>
   {
+    private const int MaxNeighbourOffset = 1;
     private const int MinGridCoordinate = 0;
     private const int MinNeighbourOffset = -1;
-    private const int MaxNeighbourOffset = 1;
     private const int SelfOffset = 0;
 
     public uint CommandId;
@@ -20,9 +20,11 @@ namespace Runtime.Commands
 
     public void Execute(ref ProximityGameState state)
     {
-      if(CellIndex >= ProximityGameState.TotalCells) return;
-      if(TileValue < ProximityGameState.MinTileValue || TileValue > ProximityGameState.MaxTileValue) return;
-      if(state.Owners[CellIndex] != ProximityGameState.EmptyOwner) return;
+      if(CellIndex >= ProximityGameState.TotalCells) { return; }
+
+      if(TileValue < ProximityGameState.MinTileValue || TileValue > ProximityGameState.MaxTileValue) { return; }
+
+      if(state.Owners[CellIndex] != ProximityGameState.EmptyOwner) { return; }
 
       // 1. Place the tile
       state.Owners[CellIndex] = PlayerId;
@@ -36,7 +38,8 @@ namespace Runtime.Commands
       {
         for(int dx = MinNeighbourOffset ; dx <= MaxNeighbourOffset ; dx++)
         {
-          if(dx == SelfOffset && dy == SelfOffset) continue;
+          if(dx == SelfOffset && dy == SelfOffset) { continue; }
+
           ResolveNeighbour(ref state , x + dx , y + dy , PlayerId , TileValue);
         }
       }
@@ -48,6 +51,16 @@ namespace Runtime.Commands
       state.SimulationTick++;
     }
 
+    public readonly bool Equals(PlaceTileCommand other) { return CommandId == other.CommandId && TargetTick == other.TargetTick && PlayerId == other.PlayerId && CellIndex == other.CellIndex && TileValue == other.TileValue; }
+
+    public readonly override bool Equals(object obj) => obj is PlaceTileCommand other && Equals(other);
+
+    public readonly override int GetHashCode() => HashCode.Combine(CommandId , TargetTick , PlayerId , CellIndex , TileValue);
+
+    public static bool operator ==(PlaceTileCommand left , PlaceTileCommand right) => left.Equals(right);
+
+    public static bool operator !=(PlaceTileCommand left , PlaceTileCommand right) => !left.Equals(right);
+
     private static void ResolveNeighbour(ref ProximityGameState state , int nx , int ny , byte placerId , byte placerValue)
     {
       if(nx < MinGridCoordinate || nx >= ProximityGameState.Columns || ny < MinGridCoordinate || ny >= ProximityGameState.Rows) { return; }
@@ -55,7 +68,7 @@ namespace Runtime.Commands
       int nIndex = ny * ProximityGameState.Columns + nx;
       byte nOwner = state.Owners[nIndex];
 
-      if(nOwner == ProximityGameState.EmptyOwner) return;
+      if(nOwner == ProximityGameState.EmptyOwner) { return; }
 
       if(nOwner == placerId)
       {
@@ -72,11 +85,5 @@ namespace Runtime.Commands
         state.RecordCapture(placerId , nOwner);
       }
     }
-
-    public readonly bool Equals(PlaceTileCommand other) { return CommandId == other.CommandId && TargetTick == other.TargetTick && PlayerId == other.PlayerId && CellIndex == other.CellIndex && TileValue == other.TileValue; }
-
-    public readonly override bool Equals(object obj) => obj is PlaceTileCommand other && Equals(other);
-
-    public readonly override int GetHashCode() => HashCode.Combine(CommandId , TargetTick , PlayerId , CellIndex , TileValue);
   }
 }

@@ -5,21 +5,21 @@ namespace Runtime.Simulation
 
   public sealed class ProximityRollbackReconciler
   {
-    private const uint InitialTick = 0u;
+    public const int DefaultCommandLogCapacity = 256;
+    public const int DefaultSnapshotCapacity = 64;
+
     private const uint InitialRollbackCount = 0u;
+    private const uint InitialTick = 0u;
     private const uint RollbackIncrement = 1u;
 
-    private readonly ProximitySnapshotBuffer _snapshotBuffer;
     private readonly ProximityCommandLog _commandLog;
+    private readonly ProximitySnapshotBuffer _snapshotBuffer;
 
     private ProximityGameState _currentState;
-    private uint _rollbackCount;
     private bool _isInitialised;
+    private uint _rollbackCount;
 
-    
-    public const int DefaultSnapshotCapacity = 64;
-    public const int DefaultCommandLogCapacity = 256;public ProximityGameState CurrentState => _currentState;
-    
+    public ProximityGameState CurrentState => _currentState;
     public uint RollbackCount => _rollbackCount;
     public int SnapshotCount => _snapshotBuffer.Count;
     public int LoggedCommandCount => _commandLog.Count;
@@ -27,13 +27,13 @@ namespace Runtime.Simulation
 
     public ProximityRollbackReconciler(int snapshotCapacity = DefaultSnapshotCapacity , int commandLogCapacity = DefaultCommandLogCapacity)
     {
-      _snapshotBuffer = new ProximitySnapshotBuffer(snapshotCapacity);
-      _commandLog = new ProximityCommandLog(commandLogCapacity);
+      _snapshotBuffer = new(snapshotCapacity);
+      _commandLog = new(commandLogCapacity);
     }
 
     public void Initialise(uint seed)
     {
-      var initialState = new ProximityGameState { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new XorShift32(seed) };
+      ProximityGameState initialState = new() { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(seed) };
       initialState.DrawNextTile();
 
       Initialise(in initialState);

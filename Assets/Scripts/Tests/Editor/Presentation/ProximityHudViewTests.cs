@@ -9,36 +9,37 @@ namespace Tests.Editor.Presentation
   using UnityEngine.UIElements;
 
   [TestFixture]
-  public class ProximityHudViewTests
+  public sealed class ProximityHudViewTests
   {
-    private const uint TestSeed = 1337u;
-    private const uint InitialTick = 0u;
-    private const uint UpdatedTick = 12u;
-    private const uint UpdatedRollbackCount = 3u;
-    private const ushort UpdatedRttMs = 85;
-    private const uint FirstCommandId = 1u;
-    private const uint SecondCommandId = 2u;
-    private const uint ThirdCommandId = 3u;
-    private const byte CellZero = 0;
     private const byte CellOne = 1;
     private const byte CellTwo = 2;
-    private const byte LowEnemyTileValue = 4;
-    private const byte HighCaptureTileValue = 18;
-    private const byte FriendlyBuffTileValue = 7;
-    private const int ExpectedZeroCount = 0;
+    private const byte CellZero = 0;
     private const int ExpectedOneCount = 1;
+    private const int ExpectedZeroCount = 0;
+    private const uint FirstCommandId = 1u;
+    private const byte FriendlyBuffTileValue = 7;
+    private const byte HighCaptureTileValue = 18;
+    private const uint InitialTick = 0u;
+    private const byte LowEnemyTileValue = 4;
+    private const uint SecondCommandId = 2u;
+    private const string TestHostObjectName = "HudViewTestHost";
+    private const uint TestSeed = 1337u;
+    private const uint ThirdCommandId = 3u;
+    private const uint UpdatedRollbackCount = 3u;
+    private const ushort UpdatedRttMs = 85;
+    private const uint UpdatedTick = 12u;
     private const long ZeroAllocatedBytes = 0L;
 
     private GameObject _hostObject;
-    private VisualElement _testRoot;
     private ProximityHudView _hudView;
+    private VisualElement _testRoot;
 
     [SetUp]
     public void SetUp()
     {
-      _hostObject = new GameObject("HudViewTestHost");
+      _hostObject = new(TestHostObjectName);
       _hudView = _hostObject.AddComponent<ProximityHudView>();
-      _testRoot = new VisualElement();
+      _testRoot = new();
       _hudView.InitialiseHud(_testRoot);
     }
 
@@ -53,23 +54,23 @@ namespace Tests.Editor.Presentation
     [Test]
     public void RenderGameState_UpdatesScoresBuffsCapturesLossesAndNextTile_WithZeroHeapAllocations()
     {
-      var state = new ProximityGameState { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new XorShift32(TestSeed) };
+      ProximityGameState state = new() { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(TestSeed) };
       state.DrawNextTile();
       _hudView.RenderGameState(in state);
 
       // P1 places 4 at cell 0
-      var p1FirstMove = new PlaceTileCommand { CommandId = FirstCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player1Id , CellIndex = CellZero , TileValue = LowEnemyTileValue };
+      PlaceTileCommand p1FirstMove = new() { CommandId = FirstCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player1Id , CellIndex = CellZero , TileValue = LowEnemyTileValue };
       p1FirstMove.Execute(ref state);
 
       // P2 places 18 at cell 1 -> captures P1's cell 0 (P2 capture +1, P1 loss +1)
-      var p2CaptureMove = new PlaceTileCommand { CommandId = SecondCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player2Id , CellIndex = CellOne , TileValue = HighCaptureTileValue };
+      PlaceTileCommand p2CaptureMove = new() { CommandId = SecondCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player2Id , CellIndex = CellOne , TileValue = HighCaptureTileValue };
       p2CaptureMove.Execute(ref state);
 
       // Warm-up render
       _hudView.RenderGameState(in state);
 
       // P2 places 7 at cell 2 -> buffs P2's adjacent cell 1 (P2 buff up +1)
-      var p2BuffMove = new PlaceTileCommand { CommandId = ThirdCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player2Id , CellIndex = CellTwo , TileValue = FriendlyBuffTileValue };
+      PlaceTileCommand p2BuffMove = new() { CommandId = ThirdCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player2Id , CellIndex = CellTwo , TileValue = FriendlyBuffTileValue };
       p2BuffMove.Execute(ref state);
 
       long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
@@ -90,15 +91,15 @@ namespace Tests.Editor.Presentation
     [Test]
     public void RenderGameState_RollbackRestoresPreviousStats_WithZeroHeapAllocations()
     {
-      var initialState = new ProximityGameState { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new XorShift32(TestSeed) };
+      ProximityGameState initialState = new() { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(TestSeed) };
       initialState.DrawNextTile();
       _hudView.RenderGameState(in initialState);
 
-      var progressedState = initialState;
-      var firstMove = new PlaceTileCommand { CommandId = FirstCommandId , TargetTick = progressedState.SimulationTick , PlayerId = ProximityGameState.Player1Id , CellIndex = CellZero , TileValue = LowEnemyTileValue };
+      ProximityGameState progressedState = initialState;
+      PlaceTileCommand firstMove = new() { CommandId = FirstCommandId , TargetTick = progressedState.SimulationTick , PlayerId = ProximityGameState.Player1Id , CellIndex = CellZero , TileValue = LowEnemyTileValue };
       firstMove.Execute(ref progressedState);
 
-      var captureMove = new PlaceTileCommand { CommandId = SecondCommandId , TargetTick = progressedState.SimulationTick , PlayerId = ProximityGameState.Player2Id , CellIndex = CellOne , TileValue = HighCaptureTileValue };
+      PlaceTileCommand captureMove = new() { CommandId = SecondCommandId , TargetTick = progressedState.SimulationTick , PlayerId = ProximityGameState.Player2Id , CellIndex = CellOne , TileValue = HighCaptureTileValue };
       captureMove.Execute(ref progressedState);
 
       _hudView.RenderGameState(in progressedState);
@@ -120,10 +121,10 @@ namespace Tests.Editor.Presentation
     [Test]
     public void RenderDiagnostics_UpdatesTickRttAndRollbackCount_WithZeroHeapAllocations()
     {
-      var initialDiagnostics = new NetworkDiagnosticsSnapshot { SimulationTick = InitialTick , SimulatedRttMs = ExpectedZeroCount , RollbackCount = ExpectedZeroCount };
+      NetworkDiagnosticsSnapshot initialDiagnostics = new() { SimulationTick = InitialTick , SimulatedRttMs = ExpectedZeroCount , RollbackCount = ExpectedZeroCount };
       _hudView.RenderDiagnostics(in initialDiagnostics);
 
-      var updatedDiagnostics = new NetworkDiagnosticsSnapshot { SimulationTick = UpdatedTick , SimulatedRttMs = UpdatedRttMs , RollbackCount = UpdatedRollbackCount };
+      NetworkDiagnosticsSnapshot updatedDiagnostics = new() { SimulationTick = UpdatedTick , SimulatedRttMs = UpdatedRttMs , RollbackCount = UpdatedRollbackCount };
 
       long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
       _hudView.RenderDiagnostics(in updatedDiagnostics);

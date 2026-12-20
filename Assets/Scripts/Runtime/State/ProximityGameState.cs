@@ -6,9 +6,6 @@ namespace Runtime.State
   [StructLayout(LayoutKind.Sequential , Pack = 1)]
   public struct ProximityGameState : IEquatable<ProximityGameState>
   {
-    private const ushort InitialScore = 0;
-    private const ushort StatIncrement = 1;
-
     public const int Columns = 12;
     public const int Rows = 8;
     public const int TotalCells = Columns * Rows;
@@ -17,10 +14,14 @@ namespace Runtime.State
     public const byte Player1Id = 1;
     public const byte Player2Id = 2;
 
-    public const byte MinTileValue = 1;
-    public const byte MaxTileValue = 20;
-    public const byte MaxCellValue = byte.MaxValue;
     public const byte FriendlyBuffIncrement = 1;
+    public const byte MaxCellValue = byte.MaxValue;
+    public const byte MaxTileValue = 20;
+    public const byte MinTileValue = 1;
+
+    private const ushort InitialScore = 0;
+    private const int StartCellIndex = 0;
+    private const ushort StatIncrement = 1;
 
     public uint SimulationTick;
     public byte ActivePlayerId;
@@ -62,7 +63,7 @@ namespace Runtime.State
       ushort s1 = InitialScore;
       ushort s2 = InitialScore;
 
-      for(int i = 0 ; i < TotalCells ; i++)
+      for(int i = StartCellIndex ; i < TotalCells ; i++)
       {
         byte owner = Owners[i];
         if(owner == Player1Id) { s1 += Values[i]; }
@@ -79,7 +80,7 @@ namespace Runtime.State
 
     public readonly override int GetHashCode()
     {
-      var hash = new HashCode();
+      HashCode hash = new();
       hash.Add(SimulationTick);
       hash.Add(ActivePlayerId);
       hash.Add(NextTileValue);
@@ -96,5 +97,9 @@ namespace Runtime.State
       hash.Add(Values);
       return hash.ToHashCode();
     }
+
+    public static bool operator ==(ProximityGameState left , ProximityGameState right) => left.Equals(right);
+
+    public static bool operator !=(ProximityGameState left , ProximityGameState right) => !left.Equals(right);
   }
 }

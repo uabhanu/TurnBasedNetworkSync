@@ -7,15 +7,16 @@ namespace Runtime.Simulation
   {
     public const uint UnexecutedTick = uint.MaxValue;
 
-    private const int ZeroIndex = 0;
-    private const int ZeroCount = 0;
+    private const int EqualOrder = 0;
+    private const string InvalidCapacityMessage = "Command log capacity must be at least one.";
     private const int MinCapacity = 1;
     private const int StepOne = 1;
-    private const int EqualOrder = 0;
+    private const int ZeroCount = 0;
+    private const int ZeroIndex = 0;
 
-    private readonly PlaceTileCommand[] _commands;
     private readonly uint[] _appliedAtTicks;
     private readonly int _capacity;
+    private readonly PlaceTileCommand[] _commands;
 
     private int _count;
 
@@ -25,7 +26,7 @@ namespace Runtime.Simulation
 
     public ProximityCommandLog(int capacity)
     {
-      if(capacity < MinCapacity) { throw new ArgumentOutOfRangeException(nameof(capacity) , "Command log capacity must be at least one."); }
+      if(capacity < MinCapacity) { throw new ArgumentOutOfRangeException(nameof(capacity) , InvalidCapacityMessage); }
 
       _capacity = capacity;
       _commands = new PlaceTileCommand[capacity];

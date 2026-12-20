@@ -1,12 +1,12 @@
-// Summary
-// Represents an immutable, zero-allocation network state delta for deterministic simulation steps.
-// Explicit layout guarantees a consistent, predictable byte size across network serialization boundaries.
-
 namespace Architecture.Contracts
 {
   using System;
   using System.Runtime.InteropServices;
 
+  /// <summary>
+  ///   Represents an immutable, zero-allocation network state delta for deterministic simulation steps.
+  ///   Explicit layout guarantees a consistent, predictable byte size across network serialisation boundaries.
+  /// </summary>
   [StructLayout(LayoutKind.Sequential , Pack = 1)]
   public readonly struct NetworkStateDelta : IEquatable<NetworkStateDelta>
   {
@@ -34,7 +34,7 @@ namespace Architecture.Contracts
     {
       unchecked
       {
-        var hash = FnvOffsetBasis;
+        int hash = FnvOffsetBasis;
         hash = (hash * FnvPrime) ^ (int)Tick;
         hash = (hash * FnvPrime) ^ TargetId.GetHashCode();
         hash = (hash * FnvPrime) ^ StateKey.GetHashCode();

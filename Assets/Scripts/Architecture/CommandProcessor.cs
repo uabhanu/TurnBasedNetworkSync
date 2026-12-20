@@ -4,18 +4,20 @@ namespace Architecture
   using System;
   using System.Collections.Generic;
 
-  public class CommandProcessor
+  public sealed class CommandProcessor
   {
+    private const int ZeroCount = 0;
+
     private readonly Queue<ICommand> _commandQueue;
     private readonly IGameStateContext _context;
 
+    public int QueuedCount => _commandQueue.Count;
+
     public CommandProcessor(IGameStateContext context)
     {
-      _commandQueue = new Queue<ICommand>();
+      _commandQueue = new();
       _context = context ?? throw new ArgumentNullException(nameof(context));
     }
-
-    public int QueuedCount => _commandQueue.Count;
 
     public void Enqueue(ICommand command)
     {
@@ -26,7 +28,7 @@ namespace Architecture
 
     public bool ProcessNext()
     {
-      if(_commandQueue.Count == 0) { return false; }
+      if(_commandQueue.Count == ZeroCount) { return false; }
 
       ICommand command = _commandQueue.Dequeue();
       command.Execute(_context);
@@ -35,9 +37,9 @@ namespace Architecture
 
     public int ProcessAll()
     {
-      int processedCount = 0;
+      int processedCount = ZeroCount;
 
-      while(_commandQueue.Count > 0)
+      while(_commandQueue.Count > ZeroCount)
       {
         ICommand command = _commandQueue.Dequeue();
         command.Execute(_context);

@@ -8,8 +8,14 @@ namespace Architecture.Core.Reconciliation
   /// </summary>
   public sealed class StateSnapshotBuffer : IStateSnapshotBuffer
   {
+    private const int ArrayStartIndex = 0;
+    private const uint InitialTick = 0;
+    private const string InvalidCapacityMessage = "Capacity must be greater than zero.";
+    private const int ZeroCount = 0;
+
     private readonly StateSnapshotFrame[] _buffer;
     private readonly int _capacity;
+
     private int _count;
     private uint _latestTick;
 
@@ -19,30 +25,30 @@ namespace Architecture.Core.Reconciliation
 
     public StateSnapshotBuffer(int capacity)
     {
-      if(capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity) , "Capacity must be greater than zero.");
+      if(capacity <= ZeroCount) { throw new ArgumentOutOfRangeException(nameof(capacity) , InvalidCapacityMessage); }
 
       _capacity = capacity;
       _buffer = new StateSnapshotFrame[capacity];
-      _count = 0;
-      _latestTick = 0;
+      _count = ZeroCount;
+      _latestTick = InitialTick;
     }
 
     public void RecordSnapshot(uint tick , NetworkStateDelta delta , long timestamp)
     {
-      var index = (int)(tick % (uint)_capacity);
-      _buffer[index] = new StateSnapshotFrame(delta , tick , timestamp);
+      int index = (int)(tick % (uint)_capacity);
+      _buffer[index] = new(delta , tick , timestamp);
 
-      if(_count < _capacity) _count++;
+      if(_count < _capacity) { _count++; }
 
-      if(tick > _latestTick) _latestTick = tick;
+      if(tick > _latestTick) { _latestTick = tick; }
     }
 
     public bool TryGetSnapshot(uint tick , out StateSnapshotFrame frame)
     {
-      var index = (int)(tick % (uint)_capacity);
+      int index = (int)(tick % (uint)_capacity);
       StateSnapshotFrame candidate = _buffer[index];
 
-      if(candidate.Tick == tick && _count > 0)
+      if(candidate.Tick == tick && _count > ZeroCount)
       {
         frame = candidate;
         return true;
@@ -54,9 +60,9 @@ namespace Architecture.Core.Reconciliation
 
     public void Clear()
     {
-      Array.Clear(_buffer , 0 , _capacity);
-      _count = 0;
-      _latestTick = 0;
+      Array.Clear(_buffer , ArrayStartIndex , _capacity);
+      _count = ZeroCount;
+      _latestTick = InitialTick;
     }
   }
 }

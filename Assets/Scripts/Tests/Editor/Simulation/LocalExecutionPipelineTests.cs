@@ -7,25 +7,25 @@ namespace Tests.Editor.Simulation
   using UnityEngine;
 
   [TestFixture]
-  public class LocalExecutionPipelineTests
+  public sealed class LocalExecutionPipelineTests
   {
     private const uint ExpectedFirstTick = SimulationConstants.InitialTick + SimulationConstants.SingleTickStep;
+    private const string TestPipelineObjectName = "Test_Pipeline";
 
-    private GameObject _pipelineObject;
-    private LocalExecutionPipeline _pipeline;
     private MockGameStateContext _context;
+    private LocalExecutionPipeline _pipeline;
+    private GameObject _pipelineObject;
 
-    private class MockGameStateContext : IGameStateContext {}
+    private sealed class MockGameStateContext : IGameStateContext {}
 
-    private class MockCommand : ICommand
+    private sealed class MockCommand : ICommand
     {
       public CommandTypeId CommandTypeId{get;} = default;
+      public bool HasExecuted{get; private set;}
       public byte PlayerId{get;} = SimulationConstants.DefaultInitialPlayerId;
       public int SequenceTag{get;}
       public int TickId{get;} = (int)SimulationConstants.InitialTick;
       public long Timestamp{get;}
-
-      public bool HasExecuted{get; private set;}
 
       public void Execute(IGameStateContext context) { HasExecuted = true; }
 
@@ -35,19 +35,22 @@ namespace Tests.Editor.Simulation
     [SetUp]
     public void SetUp()
     {
-      _pipelineObject = new GameObject("Test_Pipeline");
+      _pipelineObject = new(TestPipelineObjectName);
       _pipeline = _pipelineObject.AddComponent<LocalExecutionPipeline>();
-      _context = new MockGameStateContext();
+      _context = new();
       _pipeline.Initialize(_context);
     }
 
     [TearDown]
-    public void TearDown() { UnityEngine.Object.DestroyImmediate(_pipelineObject); }
+    public void TearDown()
+    {
+      if(_pipelineObject != null) { UnityEngine.Object.DestroyImmediate(_pipelineObject); }
+    }
 
     [Test]
     public void StepSimulation_ProcessesEnqueuedCommand_AndIncrementsTick()
     {
-      var command = new MockCommand();
+      MockCommand command = new();
       _pipeline.EnqueueCommand(command);
 
       _pipeline.StepSimulation();
@@ -68,7 +71,7 @@ namespace Tests.Editor.Simulation
     [Test]
     public void ClearBuffer_DiscardsPendingCommands()
     {
-      var command = new MockCommand();
+      MockCommand command = new();
       _pipeline.EnqueueCommand(command);
 
       _pipeline.ClearBuffer();

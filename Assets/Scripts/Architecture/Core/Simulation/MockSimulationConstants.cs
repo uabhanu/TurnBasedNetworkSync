@@ -1,4 +1,4 @@
-namespace Runtime.Core.Simulation
+namespace Architecture.Core.Simulation
 {
   /// <summary>
   /// Fixture constants used specifically for mock setups and testing pipelines.

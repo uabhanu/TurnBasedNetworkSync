@@ -4,30 +4,33 @@ namespace Tests.PlayMode.Simulation
   using Architecture.Core.Simulation;
   using Architecture.Events;
   using NUnit.Framework;
-  using Runtime.Core.Simulation;
   using Runtime.UI;
+  using System;
   using UnityEngine;
 
   [TestFixture]
-  public class SimulationSoapBindingTests
+  public sealed class SimulationSoapBindingTests
   {
-    private ScriptableEventICommand _commandEvent;
-    private ScriptableEventUint _tickEvent;
-    private GameObject _pipelineObject;
-    private LocalExecutionPipeline _pipeline;
-    private MockTelemetryView _mockView;
-    private SimulationTelemetryPresenter _presenter;
+    private const string PipelineObjectName = "Pipeline_Test";
 
-    private class MockTelemetryView : ISimulationTelemetryView
+    private ScriptableEventICommand _commandEvent;
+    private MockTelemetryView _mockView;
+    private LocalExecutionPipeline _pipeline;
+    private GameObject _pipelineObject;
+    private SimulationTelemetryPresenter _presenter;
+    private ScriptableEventUint _tickEvent;
+
+    private sealed class MockTelemetryView : ISimulationTelemetryView
     {
       public uint DisplayedTick{get; private set;}
       public ICommand LastReceivedCommand{get; private set;}
 
       public void UpdateTickDisplay(uint tick) => DisplayedTick = tick;
+
       public void UpdateCommandDisplay(ICommand command) => LastReceivedCommand = command;
     }
 
-    private class MockTestCommand : ICommand
+    private sealed class MockTestCommand : ICommand
     {
       public CommandTypeId CommandTypeId{get;} = CommandTypeId.MockIncrement;
       public byte PlayerId{get;} = SimulationConstants.DefaultInitialPlayerId;
@@ -36,7 +39,8 @@ namespace Tests.PlayMode.Simulation
       public long Timestamp{get;}
 
       public void Execute(IGameStateContext context) {}
-      public byte[] Serialize() => System.Array.Empty<byte>();
+
+      public byte[] Serialize() => Array.Empty<byte>();
     }
 
     [SetUp]
@@ -45,14 +49,14 @@ namespace Tests.PlayMode.Simulation
       _tickEvent = ScriptableObject.CreateInstance<ScriptableEventUint>();
       _commandEvent = ScriptableObject.CreateInstance<ScriptableEventICommand>();
 
-      _pipelineObject = new GameObject("Pipeline_Test");
+      _pipelineObject = new(PipelineObjectName);
       _pipeline = _pipelineObject.AddComponent<LocalExecutionPipeline>();
       _pipeline.TickDispatchedEvent = _tickEvent;
       _pipeline.CommandSubmittedEvent = _commandEvent;
       _pipeline.Initialize(MockSimulationContextFactory.CreateEmptyContext());
 
-      _mockView = new MockTelemetryView();
-      _presenter = new SimulationTelemetryPresenter(_mockView , _tickEvent , _commandEvent);
+      _mockView = new();
+      _presenter = new(_mockView , _tickEvent , _commandEvent);
       _presenter.Enable();
     }
 
@@ -61,11 +65,11 @@ namespace Tests.PlayMode.Simulation
     {
       _presenter?.Dispose();
 
-      if(_pipelineObject != null) { Object.DestroyImmediate(_pipelineObject); }
+      if(_pipelineObject != null) { UnityEngine.Object.DestroyImmediate(_pipelineObject); }
 
-      if(_tickEvent != null) { Object.DestroyImmediate(_tickEvent); }
+      if(_tickEvent != null) { UnityEngine.Object.DestroyImmediate(_tickEvent); }
 
-      if(_commandEvent != null) { Object.DestroyImmediate(_commandEvent); }
+      if(_commandEvent != null) { UnityEngine.Object.DestroyImmediate(_commandEvent); }
     }
 
     [Test]
@@ -79,7 +83,7 @@ namespace Tests.PlayMode.Simulation
     [Test]
     public void EnqueueCommand_RaisesSoapCommandEvent_AndUpdatesView()
     {
-      var command = new MockTestCommand();
+      MockTestCommand command = new();
 
       _pipeline.EnqueueCommand(command);
 

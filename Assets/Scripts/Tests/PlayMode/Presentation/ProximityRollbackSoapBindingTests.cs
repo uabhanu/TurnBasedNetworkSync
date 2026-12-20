@@ -12,26 +12,26 @@ namespace Tests.PlayMode.Presentation
   [TestFixture]
   public sealed class ProximityRollbackSoapBindingTests
   {
-    private const string TestHostObjectName = "ProximityRollbackSoapTestHost";
-    private const uint TestSeed = 1337u;
-    private const ushort TestRttMs = 75;
-    private const uint TickZero = 0u;
-    private const uint LateCommandId = 0u;
-    private const uint ExpectedZeroRollbacks = 0u;
     private const uint ExpectedOneRollback = 1u;
     private const uint ExpectedTickAfterRollback = 3u;
+    private const uint ExpectedZeroRollbacks = 0u;
     private const int FirstCellIndex = 0;
-    private const int SecondCellIndex = 2;
     private const byte LateCellIndex = 1;
+    private const uint LateCommandId = 0u;
     private const byte LateTileValue = 12;
+    private const int SecondCellIndex = 2;
+    private const string TestHostObjectName = "ProximityRollbackSoapTestHost";
+    private const ushort TestRttMs = 75;
+    private const uint TestSeed = 1337u;
+    private const uint TickZero = 0u;
     private const long ZeroAllocatedBytes = 0L;
 
-    private GameObject _hostObject;
     private ScriptableEventInt _cellSelectedEvent;
-    private ScriptableEventProximityGameState _stateUpdatedEvent;
     private ScriptableEventNetworkDiagnosticsSnapshot _diagnosticsUpdatedEvent;
     private LocalProximityBoardDriver _driver;
+    private GameObject _hostObject;
     private ProximityHudView _hudView;
+    private ScriptableEventProximityGameState _stateUpdatedEvent;
     private VisualElement _testRoot;
 
     [SetUp]
@@ -41,12 +41,12 @@ namespace Tests.PlayMode.Presentation
       _stateUpdatedEvent = ScriptableObject.CreateInstance<ScriptableEventProximityGameState>();
       _diagnosticsUpdatedEvent = ScriptableObject.CreateInstance<ScriptableEventNetworkDiagnosticsSnapshot>();
 
-      _hostObject = new GameObject(TestHostObjectName);
+      _hostObject = new(TestHostObjectName);
       _hudView = _hostObject.AddComponent<ProximityHudView>();
       _hudView.StateUpdatedEvent = _stateUpdatedEvent;
       _hudView.DiagnosticsUpdatedEvent = _diagnosticsUpdatedEvent;
 
-      _testRoot = new VisualElement();
+      _testRoot = new();
       _hudView.InitialiseHud(_testRoot);
       _hudView.BindPresenter();
 
@@ -91,7 +91,7 @@ namespace Tests.PlayMode.Presentation
       _cellSelectedEvent.Raise(FirstCellIndex);
       _cellSelectedEvent.Raise(SecondCellIndex);
 
-      var lateCommand = new PlaceTileCommand { CommandId = LateCommandId , TargetTick = TickZero , PlayerId = ProximityGameState.Player1Id , CellIndex = LateCellIndex , TileValue = LateTileValue };
+      PlaceTileCommand lateCommand = new() { CommandId = LateCommandId , TargetTick = TickZero , PlayerId = ProximityGameState.Player1Id , CellIndex = LateCellIndex , TileValue = LateTileValue };
 
       long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
       bool accepted = _driver.SubmitCommand(in lateCommand);

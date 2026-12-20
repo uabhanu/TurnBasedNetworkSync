@@ -1,18 +1,18 @@
 namespace Tests.Editor.Reconciliation
 {
-  using System;
   using Architecture.Contracts;
   using Architecture.Core.Reconciliation;
   using NUnit.Framework;
+  using System;
 
   [TestFixture]
-  public class ExecutionReversalRoutineTests
+  public sealed class ExecutionReversalRoutineTests
   {
     private const int BufferCapacity = 16;
     private const uint FutureTick = 10;
     private const byte TestStateKey = 2;
-    private const long TestTimestamp = 2500L;
     private const byte TestTargetId = 1;
+    private const long TestTimestamp = 2500L;
     private const int TestValue = 42;
     private const uint ValidTick = 5;
 
@@ -22,7 +22,7 @@ namespace Tests.Editor.Reconciliation
     [SetUp]
     public void SetUp()
     {
-      _buffer = new StateSnapshotBuffer(BufferCapacity);
+      _buffer = new(BufferCapacity);
       _routine = ExecutionReversalRoutine.Instance;
     }
 
@@ -41,7 +41,7 @@ namespace Tests.Editor.Reconciliation
     [Test]
     public void TryRevertToTick_ReturnsFalse_WhenTargetTickIsInTheFuture()
     {
-      var delta = new NetworkStateDelta(ValidTick , TestTargetId , TestStateKey , TestValue);
+      NetworkStateDelta delta = new(ValidTick , TestTargetId , TestStateKey , TestValue);
       _buffer.RecordSnapshot(ValidTick , delta , TestTimestamp);
 
       bool success = _routine.TryRevertToTick(FutureTick , _buffer , out StateSnapshotFrame restoredFrame);
@@ -53,7 +53,7 @@ namespace Tests.Editor.Reconciliation
     [Test]
     public void TryRevertToTick_RestoresFrameSuccessfully_WhenSnapshotExists()
     {
-      var delta = new NetworkStateDelta(ValidTick , TestTargetId , TestStateKey , TestValue);
+      NetworkStateDelta delta = new(ValidTick , TestTargetId , TestStateKey , TestValue);
       _buffer.RecordSnapshot(ValidTick , delta , TestTimestamp);
 
       bool success = _routine.TryRevertToTick(ValidTick , _buffer , out StateSnapshotFrame restoredFrame);

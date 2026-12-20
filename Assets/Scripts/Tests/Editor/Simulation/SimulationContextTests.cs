@@ -2,37 +2,39 @@ namespace Tests.Editor.Simulation
 {
   using Architecture.Core.Simulation;
   using NUnit.Framework;
-  using Runtime.Core.Simulation;
 
   [TestFixture]
   public sealed class SimulationContextTests
   {
+    private const int ExpectedInitialTurnNumber = 1;
+    private const uint ExplicitStartingTick = 250u;
+    private const uint TwoTickSteps = 2u;
+
     [Test]
     public void CreateEmptyContext_InitializesWithDefaultValues()
     {
-      var context = MockSimulationContextFactory.CreateEmptyContext();
+      SimulationContext context = MockSimulationContextFactory.CreateEmptyContext();
 
       Assert.AreEqual(SimulationConstants.InitialTick , context.CurrentTick);
       Assert.AreEqual(SimulationConstants.DefaultInitialPlayerId , context.ActivePlayerId);
-      Assert.AreEqual(1 , context.TurnNumber);
+      Assert.AreEqual(ExpectedInitialTurnNumber , context.TurnNumber);
     }
 
     [Test]
     public void CreateEmptyContext_WithExplicitStartingTick_SetsTickDirectly()
     {
-      const uint targetTick = 250;
-      var context = MockSimulationContextFactory.CreateEmptyContext(startingTick : targetTick);
+      SimulationContext context = MockSimulationContextFactory.CreateEmptyContext(startingTick : ExplicitStartingTick);
 
-      Assert.AreEqual(targetTick , context.CurrentTick);
+      Assert.AreEqual(ExplicitStartingTick , context.CurrentTick);
     }
 
     [Test]
     public void CreateInitialTwoPlayerDuel_SetsUpUnitsAndGridDeterministically()
     {
-      var context = MockSimulationContextFactory.CreateInitialTwoPlayerDuel();
+      SimulationContext context = MockSimulationContextFactory.CreateInitialTwoPlayerDuel();
 
       // Verify Player 1 Champion State
-      bool p1StateExists = context.TryGetEntityState(MockSimulationConstants.PlayerOneEntityId , out var p1State);
+      bool p1StateExists = context.TryGetEntityState(MockSimulationConstants.PlayerOneEntityId , out EntityState p1State);
       Assert.IsTrue(p1StateExists);
       Assert.AreEqual(SimulationConstants.DefaultInitialPlayerId , p1State.OwnerId);
       Assert.AreEqual(MockSimulationConstants.PlayerOneSector , p1State.NodeSector);
@@ -46,7 +48,7 @@ namespace Tests.Editor.Simulation
       Assert.AreEqual(MockSimulationConstants.PlayerOneEntityId , p1OccupantId);
 
       // Verify Player 2 Champion State
-      bool p2StateExists = context.TryGetEntityState(MockSimulationConstants.PlayerTwoEntityId , out var p2State);
+      bool p2StateExists = context.TryGetEntityState(MockSimulationConstants.PlayerTwoEntityId , out EntityState p2State);
       Assert.IsTrue(p2StateExists);
       Assert.AreEqual(SimulationConstants.SecondaryPlayerId , p2State.OwnerId);
       Assert.AreEqual(MockSimulationConstants.PlayerTwoSector , p2State.NodeSector);
@@ -63,18 +65,18 @@ namespace Tests.Editor.Simulation
     [Test]
     public void AdvanceTick_IncrementsTickDeterministically()
     {
-      var context = MockSimulationContextFactory.CreateEmptyContext();
+      SimulationContext context = MockSimulationContextFactory.CreateEmptyContext();
 
       context.AdvanceTick();
       context.AdvanceTick();
 
-      Assert.AreEqual(SimulationConstants.InitialTick + 2 , context.CurrentTick);
+      Assert.AreEqual(SimulationConstants.InitialTick + TwoTickSteps , context.CurrentTick);
     }
 
     [Test]
     public void ClearNodeOccupant_SetsOccupantToEmptyConstant()
     {
-      var context = MockSimulationContextFactory.CreateInitialTwoPlayerDuel();
+      SimulationContext context = MockSimulationContextFactory.CreateInitialTwoPlayerDuel();
 
       context.ClearNodeOccupant(MockSimulationConstants.PlayerOneSector , MockSimulationConstants.PlayerOneNodeIndex);
 
@@ -87,8 +89,8 @@ namespace Tests.Editor.Simulation
     [Test]
     public void ResetTo_CopiesScalarsAndClearsNodeGrid()
     {
-      var source = MockSimulationContextFactory.CreateInitialTwoPlayerDuel();
-      var target = MockSimulationContextFactory.CreateEmptyContext();
+      SimulationContext source = MockSimulationContextFactory.CreateInitialTwoPlayerDuel();
+      SimulationContext target = MockSimulationContextFactory.CreateEmptyContext();
 
       target.ResetTo(source);
 

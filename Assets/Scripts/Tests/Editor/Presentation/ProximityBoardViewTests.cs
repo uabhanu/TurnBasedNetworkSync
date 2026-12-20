@@ -9,26 +9,28 @@ namespace Tests.Editor.Presentation
   using UnityEngine.UIElements;
 
   [TestFixture]
-  public class ProximityBoardViewTests
+  public sealed class ProximityBoardViewTests
   {
-    private const uint TestSeed = 1337u;
-    private const uint InitialTick = 0u;
-    private const uint FirstCommandId = 1u;
-    private const uint SecondCommandId = 2u;
     private const byte FirstCellIndex = 14;
+    private const uint FirstCommandId = 1u;
+    private const uint InitialTick = 0u;
     private const byte SecondCellIndex = 15;
+    private const uint SecondCommandId = 2u;
+    private const int StartRowIndex = 0;
+    private const string TestHostObjectName = "BoardViewTestHost";
+    private const uint TestSeed = 1337u;
     private const long ZeroAllocatedBytes = 0L;
 
+    private ProximityBoardView _boardView;
     private GameObject _hostObject;
     private VisualElement _testRoot;
-    private ProximityBoardView _boardView;
 
     [SetUp]
     public void SetUp()
     {
-      _hostObject = new GameObject("BoardViewTestHost");
+      _hostObject = new(TestHostObjectName);
       _boardView = _hostObject.AddComponent<ProximityBoardView>();
-      _testRoot = new VisualElement();
+      _testRoot = new();
       _boardView.InitialiseBoard(_testRoot);
     }
 
@@ -49,18 +51,18 @@ namespace Tests.Editor.Presentation
       Assert.That(_boardView.RowCount , Is.EqualTo(expectedRows));
       Assert.That(_boardView.BoardGridElement.childCount , Is.EqualTo(expectedRows));
 
-      for(int row = 0 ; row < expectedRows ; row++) { Assert.That(_boardView.BoardGridElement[row].childCount , Is.EqualTo(ProximityGameState.Columns)); }
+      for(int row = StartRowIndex ; row < expectedRows ; row++) { Assert.That(_boardView.BoardGridElement[row].childCount , Is.EqualTo(ProximityGameState.Columns)); }
     }
 
     [Test]
     public void RenderState_UpdatesPlacedCellsAndNextTile_WithZeroHeapAllocations()
     {
-      var state = new ProximityGameState { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new XorShift32(TestSeed) };
+      ProximityGameState state = new() { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(TestSeed) };
       state.DrawNextTile();
       _boardView.RenderState(in state);
 
       byte firstTileValue = state.NextTileValue;
-      var firstMove = new PlaceTileCommand { CommandId = FirstCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player1Id , CellIndex = FirstCellIndex , TileValue = firstTileValue };
+      PlaceTileCommand firstMove = new() { CommandId = FirstCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player1Id , CellIndex = FirstCellIndex , TileValue = firstTileValue };
       firstMove.Execute(ref state);
 
       // Warm-up render
@@ -68,7 +70,7 @@ namespace Tests.Editor.Presentation
       Assert.That(_boardView.GetCell(FirstCellIndex).DisplayedText , Is.EqualTo(TileValueTextCache.GetLabel(firstTileValue)));
 
       byte secondTileValue = state.NextTileValue;
-      var secondMove = new PlaceTileCommand { CommandId = SecondCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player2Id , CellIndex = SecondCellIndex , TileValue = secondTileValue };
+      PlaceTileCommand secondMove = new() { CommandId = SecondCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player2Id , CellIndex = SecondCellIndex , TileValue = secondTileValue };
       secondMove.Execute(ref state);
 
       long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
@@ -84,15 +86,15 @@ namespace Tests.Editor.Presentation
     [Test]
     public void RenderState_RollbackToEmptyStateClearsCellVisuals_WithZeroHeapAllocations()
     {
-      var initialState = new ProximityGameState { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new XorShift32(TestSeed) };
+      ProximityGameState initialState = new() { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(TestSeed) };
       initialState.DrawNextTile();
       _boardView.RenderState(in initialState);
 
       Color emptyCellColour = _boardView.GetCell(FirstCellIndex).DisplayedBackgroundColour;
 
-      var afterMoveState = initialState;
+      ProximityGameState afterMoveState = initialState;
       byte placedValue = afterMoveState.NextTileValue;
-      var move = new PlaceTileCommand { CommandId = FirstCommandId , TargetTick = afterMoveState.SimulationTick , PlayerId = ProximityGameState.Player1Id , CellIndex = FirstCellIndex , TileValue = placedValue };
+      PlaceTileCommand move = new() { CommandId = FirstCommandId , TargetTick = afterMoveState.SimulationTick , PlayerId = ProximityGameState.Player1Id , CellIndex = FirstCellIndex , TileValue = placedValue };
       move.Execute(ref afterMoveState);
 
       _boardView.RenderState(in afterMoveState);
@@ -111,7 +113,7 @@ namespace Tests.Editor.Presentation
     [Test]
     public void HoverEnterAndLeave_OnEmptyCell_ShowsAndClearsTranslucentPreview_WithZeroHeapAllocations()
     {
-      var state = new ProximityGameState { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new XorShift32(TestSeed) };
+      ProximityGameState state = new() { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(TestSeed) };
       state.DrawNextTile();
       _boardView.RenderState(in state);
 
@@ -141,11 +143,11 @@ namespace Tests.Editor.Presentation
     [Test]
     public void HoverEnter_OnOccupiedCell_PreservesPlacedTileVisuals()
     {
-      var state = new ProximityGameState { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new XorShift32(TestSeed) };
+      ProximityGameState state = new() { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(TestSeed) };
       state.DrawNextTile();
 
       byte placedValue = state.NextTileValue;
-      var move = new PlaceTileCommand { CommandId = FirstCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player1Id , CellIndex = FirstCellIndex , TileValue = placedValue };
+      PlaceTileCommand move = new() { CommandId = FirstCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player1Id , CellIndex = FirstCellIndex , TileValue = placedValue };
       move.Execute(ref state);
       _boardView.RenderState(in state);
 
