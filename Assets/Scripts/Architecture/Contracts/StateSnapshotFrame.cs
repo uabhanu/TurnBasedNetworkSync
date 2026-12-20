@@ -9,6 +9,9 @@ namespace Architecture.Contracts
   [StructLayout(LayoutKind.Sequential , Pack = 1)]
   public readonly struct StateSnapshotFrame : IEquatable<StateSnapshotFrame>
   {
+    private const int HashMultiplier = 31;
+    private const int HashSeed = 17;
+
     public NetworkStateDelta Delta{get;}
     public uint Tick{get;}
     public long Timestamp{get;}
@@ -28,10 +31,10 @@ namespace Architecture.Contracts
     {
       unchecked
       {
-        var hash = 17;
-        hash = (hash * 31) ^ (int)Tick;
-        hash = (hash * 31) ^ Delta.GetHashCode();
-        hash = (hash * 31) ^ Timestamp.GetHashCode();
+        int hash = HashSeed;
+        hash = (hash * HashMultiplier) ^ (int)Tick;
+        hash = (hash * HashMultiplier) ^ Delta.GetHashCode();
+        hash = (hash * HashMultiplier) ^ Timestamp.GetHashCode();
         return hash;
       }
     }

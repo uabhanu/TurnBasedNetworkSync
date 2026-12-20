@@ -5,16 +5,17 @@ namespace Runtime.Simulation
 
   public sealed class ProximitySnapshotBuffer
   {
-    private const int ZeroIndex = 0;
-    private const int ZeroCount = 0;
-    private const int MinCapacity = 1;
     private const int CountStep = 1;
     private const uint InitialTick = 0u;
+    private const string InvalidCapacityMessage = "Snapshot buffer capacity must be at least one.";
+    private const int MinCapacity = 1;
+    private const int ZeroCount = 0;
+    private const int ZeroIndex = 0;
 
+    private readonly int _capacity;
+    private readonly bool[] _occupied;
     private readonly ProximityGameState[] _states;
     private readonly uint[] _ticks;
-    private readonly bool[] _occupied;
-    private readonly int _capacity;
 
     private int _count;
     private uint _latestTick;
@@ -25,7 +26,7 @@ namespace Runtime.Simulation
 
     public ProximitySnapshotBuffer(int capacity)
     {
-      if(capacity < MinCapacity) { throw new ArgumentOutOfRangeException(nameof(capacity) , "Snapshot buffer capacity must be at least one."); }
+      if(capacity < MinCapacity) { throw new ArgumentOutOfRangeException(nameof(capacity) , InvalidCapacityMessage); }
 
       _capacity = capacity;
       _states = new ProximityGameState[capacity];

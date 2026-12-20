@@ -6,29 +6,29 @@ namespace Tests.PlayMode.Presentation
   using Runtime.State;
   using System;
   using UnityEngine;
-  using UnityEngine.UIElements;
 
   [TestFixture]
-  public class ProximityBoardSoapBindingTests
+  public sealed class ProximityBoardSoapBindingTests
   {
-    private const uint TestSeed = 1337u;
+    private const string BoardViewObjectName = "ProximityBoardView_Test";
+    private const string DriverObjectName = "ProximityDriver_Test";
+    private const int ExpectedInitialRenderCount = 1;
     private const byte FirstCellIndex = 14;
     private const byte SecondCellIndex = 15;
-    private const byte MinTileValue = 1;
-    private const byte MaxTileValue = 20;
+    private const uint TestSeed = 1337u;
     private const long ZeroAllocatedBytes = 0L;
 
     private ScriptableEventInt _cellSelectedEvent;
-    private ScriptableEventProximityGameState _stateUpdatedEvent;
-    private GameObject _driverObject;
     private LocalProximityBoardDriver _driver;
+    private GameObject _driverObject;
     private MockBoardView _mockView;
     private ProximityBoardPresenter _presenter;
+    private ScriptableEventProximityGameState _stateUpdatedEvent;
 
     private sealed class MockBoardView : IProximityBoardView
     {
-      public int RenderCount{get; private set;}
       public ProximityGameState LastRenderedState{get; private set;}
+      public int RenderCount{get; private set;}
 
       public void RenderState(in ProximityGameState state)
       {
@@ -43,11 +43,11 @@ namespace Tests.PlayMode.Presentation
       _cellSelectedEvent = ScriptableObject.CreateInstance<ScriptableEventInt>();
       _stateUpdatedEvent = ScriptableObject.CreateInstance<ScriptableEventProximityGameState>();
 
-      _mockView = new MockBoardView();
-      _presenter = new ProximityBoardPresenter(_mockView , _stateUpdatedEvent);
+      _mockView = new();
+      _presenter = new(_mockView , _stateUpdatedEvent);
       _presenter.Enable();
 
-      _driverObject = new GameObject("ProximityDriver_Test");
+      _driverObject = new(DriverObjectName);
       _driver = _driverObject.AddComponent<LocalProximityBoardDriver>();
       _driver.CellSelectedEvent = _cellSelectedEvent;
       _driver.StateUpdatedEvent = _stateUpdatedEvent;
@@ -69,9 +69,9 @@ namespace Tests.PlayMode.Presentation
     [Test]
     public void Initialize_RaisesSoapStateUpdatedEvent_AndUpdatesView()
     {
-      Assert.That(_mockView.RenderCount , Is.EqualTo(1));
+      Assert.That(_mockView.RenderCount , Is.EqualTo(ExpectedInitialRenderCount));
       Assert.That(_mockView.LastRenderedState.ActivePlayerId , Is.EqualTo(ProximityGameState.Player1Id));
-      Assert.That(_mockView.LastRenderedState.NextTileValue , Is.InRange(MinTileValue , MaxTileValue));
+      Assert.That(_mockView.LastRenderedState.NextTileValue , Is.InRange(ProximityGameState.MinTileValue , ProximityGameState.MaxTileValue));
     }
 
     [Test]
@@ -89,14 +89,14 @@ namespace Tests.PlayMode.Presentation
     [Test]
     public void BoardCellClick_EndToEndSoapRoundTrip_UpdatesUIAndAllocatesZeroBytes()
     {
-      var boardObject = new GameObject("ProximityBoardView_Test");
+      GameObject boardObject = new(BoardViewObjectName);
 
       try
       {
-        var boardView = boardObject.AddComponent<ProximityBoardView>();
+        ProximityBoardView boardView = boardObject.AddComponent<ProximityBoardView>();
         boardView.CellSelectedEvent = _cellSelectedEvent;
         boardView.StateUpdatedEvent = _stateUpdatedEvent;
-        boardView.InitialiseBoard(new VisualElement());
+        boardView.InitialiseBoard(new());
         boardView.BindPresenter();
 
         // Warm-up full click -> SOAP -> command -> SOAP -> presenter -> UI Toolkit redraw

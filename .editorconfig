@@ -11,6 +11,11 @@ csharp_using_directive_placement = inside_namespace:warning
 resharper_csharp_using_directive_placement = inside_namespace
 resharper_csharp_optimize_usings = true
 
+# Keep [Header]-attributed serialized fields grouped without blank lines after the first field
+resharper_csharp_blank_lines_around_field = 0
+resharper_csharp_blank_lines_around_single_line_field = 0
+resharper_csharp_keep_blank_lines_in_declarations = 1
+
 # Suppress Unity serialization analyzers on third-party vendor code
 dotnet_diagnostic.UAC1002.severity = none
 dotnet_diagnostic.UAC1009.severity = none

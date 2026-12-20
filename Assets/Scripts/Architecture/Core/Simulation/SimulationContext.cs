@@ -5,16 +5,18 @@ namespace Architecture.Core.Simulation
 
   public sealed class SimulationContext : ISimulationContext
   {
+    private const int ArrayStartIndex = 0;
+
     private readonly Dictionary<ushort , EntityState> _entities;
     private readonly ushort[,] _nodeGrid;
-    
-    public uint CurrentTick{get; private set;}
+
     public byte ActivePlayerId{get; private set;}
+    public uint CurrentTick{get; private set;}
     public int TurnNumber{get; private set;}
 
     public SimulationContext(int initialCapacity = SimulationConstants.DefaultEntityCapacity)
     {
-      _entities = new Dictionary<ushort , EntityState>(initialCapacity);
+      _entities = new(initialCapacity);
       _nodeGrid = new ushort[SimulationConstants.MaxSectors , SimulationConstants.MaxNodesPerSector];
     }
 
@@ -60,7 +62,7 @@ namespace Architecture.Core.Simulation
       ActivePlayerId = sourceContext.ActivePlayerId;
       TurnNumber = sourceContext.TurnNumber;
       _entities.Clear();
-      Array.Clear(_nodeGrid , 0 , _nodeGrid.Length);
+      Array.Clear(_nodeGrid , ArrayStartIndex , _nodeGrid.Length);
     }
   }
 }

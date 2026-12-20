@@ -8,18 +8,18 @@ namespace Runtime.Presentation
 
   public sealed class LocalProximityBoardDriver : MonoBehaviour
   {
-    private const int MinCellIndex = 0;
-    private const int ZeroCount = 0;
-    private const uint InitialRollbackCount = 0u;
-    private const uint InitialCommandId = 1u;
     private const uint DefaultMatchSeed = 1337u;
     private const ushort DefaultSimulatedRttMs = 0;
+    private const uint InitialCommandId = 1u;
+    private const uint InitialRollbackCount = 0u;
+    private const int MinCellIndex = 0;
+    private const int ZeroCount = 0;
 
-    private ProximityRollbackReconciler _reconciler;
     private NetworkDiagnosticsSnapshot _diagnostics;
-    private uint _nextCommandId;
     private bool _isInitialised;
-    
+    private uint _nextCommandId;
+    private ProximityRollbackReconciler _reconciler;
+
     [Header("SOAP Event Channels")]
     [SerializeField] private ScriptableEventInt cellSelectedEvent;
     [SerializeField] private ScriptableEventNetworkDiagnosticsSnapshot diagnosticsUpdatedEvent;
@@ -60,7 +60,7 @@ namespace Runtime.Presentation
       matchSeed = seed;
       _nextCommandId = InitialCommandId;
 
-      if(_reconciler == null) { _reconciler = new ProximityRollbackReconciler(snapshotCapacity , commandLogCapacity); }
+      if(_reconciler == null) { _reconciler = new(snapshotCapacity , commandLogCapacity); }
 
       _reconciler.Initialise(matchSeed);
       _isInitialised = true;
@@ -95,18 +95,18 @@ namespace Runtime.Presentation
 
       if(currentState.Owners[targetCellIndex] != ProximityGameState.EmptyOwner) { return; }
 
-      var command = new PlaceTileCommand { CommandId = _nextCommandId , TargetTick = currentState.SimulationTick , PlayerId = currentState.ActivePlayerId , CellIndex = targetCellIndex , TileValue = currentState.NextTileValue };
+      PlaceTileCommand command = new() { CommandId = _nextCommandId , TargetTick = currentState.SimulationTick , PlayerId = currentState.ActivePlayerId , CellIndex = targetCellIndex , TileValue = currentState.NextTileValue };
 
       _nextCommandId++;
       SubmitCommand(in command);
     }
 
-    private void RefreshDiagnostics() { _diagnostics = new NetworkDiagnosticsSnapshot { SimulationTick = _reconciler.CurrentState.SimulationTick , SimulatedRttMs = simulatedRttMs , RollbackCount = _reconciler.RollbackCount }; }
+    private void RefreshDiagnostics() { _diagnostics = new() { SimulationTick = _reconciler.CurrentState.SimulationTick , SimulatedRttMs = simulatedRttMs , RollbackCount = _reconciler.RollbackCount }; }
 
     private void BroadcastSnapshots()
     {
       ProximityGameState currentState = _reconciler.CurrentState;
-      
+
       if(stateUpdatedEvent != null) { stateUpdatedEvent.Raise(currentState); }
 
       if(diagnosticsUpdatedEvent != null) { diagnosticsUpdatedEvent.Raise(_diagnostics); }

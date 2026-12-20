@@ -8,126 +8,126 @@ namespace Runtime.Presentation
   {
     private const int UninitialisedUIVersion = -1;
     private const int WarmUpNumericValue = 1;
-    private const int ZeroNumericValue = 0;
     private const ushort WarmUpRttMs = 1;
-    private const ushort ZeroRttMs = 0;
     private const byte WarmUpTileValue = 1;
+    private const int ZeroNumericValue = 0;
+    private const ushort ZeroRttMs = 0;
 
-    private const float FullPercent = 100f;
-    private const float ZeroPixels = 0f;
-    private const float HudVerticalPaddingPixels = 22f;
-    private const float HudHorizontalPaddingPixels = 24f;
     private const float BarWidthPixels = 972f;
-    private const float PlayerCardWidthPixels = 390f;
-    private const float NextTileCardWidthPixels = 148f;
-    private const float CardPaddingVerticalPixels = 10f;
-    private const float CardPaddingHorizontalPixels = 16f;
-    private const float CardCornerRadiusPixels = 8f;
     private const float CardBorderWidthPixels = 2f;
+    private const float CardCornerRadiusPixels = 8f;
     private const float CardHeaderMarginBottomPixels = 8f;
-    private const float PlayerTitleFontSize = 18f;
-    private const float PlayerScoreFontSize = 28f;
-    private const float StatCaptionFontSize = 11f;
-    private const float StatValueFontSize = 17f;
-    private const float NextTileCaptionFontSize = 12f;
-    private const float NextTileBadgeSizePixels = 54f;
-    private const float NextTileBadgeRadiusPixels = 6f;
-    private const float NextTileBadgeFontSize = 24f;
-    private const float NextTileBadgeMarginVerticalPixels = 4f;
-    private const float TurnIndicatorFontSize = 12f;
-    private const float DiagnosticsPaddingVerticalPixels = 10f;
-    private const float DiagnosticsPaddingHorizontalPixels = 24f;
+    private const float CardPaddingHorizontalPixels = 16f;
+    private const float CardPaddingVerticalPixels = 10f;
     private const float DiagnosticsBorderWidthPixels = 1f;
     private const float DiagnosticsCaptionFontSize = 11f;
+    private const float DiagnosticsPaddingHorizontalPixels = 24f;
+    private const float DiagnosticsPaddingVerticalPixels = 10f;
     private const float DiagnosticsValueFontSize = 18f;
+    private const float FullPercent = 100f;
+    private const float HudHorizontalPaddingPixels = 24f;
+    private const float HudVerticalPaddingPixels = 22f;
+    private const float NextTileBadgeFontSize = 24f;
+    private const float NextTileBadgeMarginVerticalPixels = 4f;
+    private const float NextTileBadgeRadiusPixels = 6f;
+    private const float NextTileBadgeSizePixels = 54f;
+    private const float NextTileCaptionFontSize = 12f;
+    private const float NextTileCardWidthPixels = 148f;
+    private const float PlayerCardWidthPixels = 390f;
+    private const float PlayerScoreFontSize = 28f;
+    private const float PlayerTitleFontSize = 18f;
+    private const float StatCaptionFontSize = 11f;
+    private const float StatValueFontSize = 17f;
+    private const float TurnIndicatorFontSize = 12f;
+    private const float ZeroPixels = 0f;
 
-    private const byte FullChannel = 255;
     private const byte CardAlpha = 240;
-    private const byte CardRed = 14;
-    private const byte CardGreen = 19;
     private const byte CardBlue = 30;
-    private const byte InactiveBorderRed = 42;
-    private const byte InactiveBorderGreen = 54;
-    private const byte InactiveBorderBlue = 76;
-    private const byte MutedTextRed = 152;
-    private const byte MutedTextGreen = 166;
-    private const byte MutedTextBlue = 192;
-    private const byte DiagnosticsValueRed = 116;
-    private const byte DiagnosticsValueGreen = 232;
+    private const byte CardGreen = 19;
+    private const byte CardRed = 14;
     private const byte DiagnosticsValueBlue = 255;
-    private const byte Player1Red = 229;
-    private const byte Player1Green = 57;
+    private const byte DiagnosticsValueGreen = 232;
+    private const byte DiagnosticsValueRed = 116;
+    private const byte FullChannel = 255;
+    private const byte InactiveBorderBlue = 76;
+    private const byte InactiveBorderGreen = 54;
+    private const byte InactiveBorderRed = 42;
+    private const byte MutedTextBlue = 192;
+    private const byte MutedTextGreen = 166;
+    private const byte MutedTextRed = 152;
     private const byte Player1Blue = 53;
-    private const byte Player1TextRed = 255;
-    private const byte Player1TextGreen = 235;
+    private const byte Player1Green = 57;
+    private const byte Player1Red = 229;
     private const byte Player1TextBlue = 59;
-    private const byte Player2Red = 30;
-    private const byte Player2Green = 136;
+    private const byte Player1TextGreen = 235;
+    private const byte Player1TextRed = 255;
     private const byte Player2Blue = 229;
+    private const byte Player2Green = 136;
+    private const byte Player2Red = 30;
 
-    private const string HudRootName = "proximity-hud-root";
-    private const string ScoreboardBarName = "proximity-scoreboard-bar";
-    private const string DiagnosticsBarName = "proximity-diagnostics-bar";
-    private const string Player1TitleText = "PLAYER 1";
-    private const string Player2TitleText = "PLAYER 2";
     private const string BuffUpsCaptionText = "BUFF UPS";
     private const string CapturesCaptionText = "CAPTURES";
+    private const string DiagnosticsBarName = "proximity-diagnostics-bar";
+    private const string HudRootName = "proximity-hud-root";
     private const string LossesCaptionText = "LOSSES";
     private const string NextTileCaptionText = "NEXT TILE";
+    private const string Player1TitleText = "PLAYER 1";
     private const string Player1TurnText = "P1 TURN";
+    private const string Player2TitleText = "PLAYER 2";
     private const string Player2TurnText = "P2 TURN";
-    private const string SimulationTickCaptionText = "SIMULATION TICK";
-    private const string SimulatedRttCaptionText = "SIMULATED RTT";
     private const string RollbackCountCaptionText = "ROLLBACK COUNT";
-    
-    private bool _hasReceivedState;
+    private const string ScoreboardBarName = "proximity-scoreboard-bar";
+    private const string SimulatedRttCaptionText = "SIMULATED RTT";
+    private const string SimulationTickCaptionText = "SIMULATION TICK";
+
     private bool _hasReceivedDiagnostics;
-    private bool _hasRenderedInitialState;
+    private bool _hasReceivedState;
     private bool _hasRenderedInitialDiagnostics;
+    private bool _hasRenderedInitialState;
     private bool _isHudInitialised;
-    
+
     private int _uiVersion = UninitialisedUIVersion;
-    
-    private ProximityHudPresenter _presenter;
-    private VisualElement _player1Card;
-    private VisualElement _player2Card;
-    private Label _p1ScoreLabel;
+
+    private Label _nextTilePreviewLabel;
     private Label _p1BuffsLabel;
     private Label _p1CapturesLabel;
     private Label _p1LossesLabel;
-    private Label _p2ScoreLabel;
+    private Label _p1ScoreLabel;
     private Label _p2BuffsLabel;
     private Label _p2CapturesLabel;
     private Label _p2LossesLabel;
-    private Label _nextTilePreviewLabel;
-    private Label _turnIndicatorLabel;
-    private Label _simulationTickLabel;
-    private Label _simulatedRttLabel;
+    private Label _p2ScoreLabel;
+    private VisualElement _player1Card;
+    private VisualElement _player2Card;
+    private ProximityHudPresenter _presenter;
     private Label _rollbackCountLabel;
+    private Label _simulatedRttLabel;
+    private Label _simulationTickLabel;
+    private Label _turnIndicatorLabel;
 
     private NetworkDiagnosticsSnapshot _lastRenderedDiagnostics;
     private ProximityGameState _lastRenderedState;
 
     [Header("UI Toolkit Renderer")]
-    [SerializeField] private PanelRenderer _panelRenderer;
+    [SerializeField] private PanelRenderer panelRenderer;
 
     [Header("SOAP Event Channels")]
-    [SerializeField] private ScriptableEventProximityGameState _stateUpdatedEvent;
-    [SerializeField] private ScriptableEventNetworkDiagnosticsSnapshot _diagnosticsUpdatedEvent;
+    [SerializeField] private ScriptableEventNetworkDiagnosticsSnapshot diagnosticsUpdatedEvent;
+    [SerializeField] private ScriptableEventProximityGameState stateUpdatedEvent;
 
     [Header("HUD Palette")]
-    [SerializeField] private Color _cardBackgroundColour = new Color32(CardRed , CardGreen , CardBlue , CardAlpha);
-    [SerializeField] private Color _inactiveBorderColour = new Color32(InactiveBorderRed , InactiveBorderGreen , InactiveBorderBlue , FullChannel);
-    [SerializeField] private Color _mutedTextColour = new Color32(MutedTextRed , MutedTextGreen , MutedTextBlue , FullChannel);
-    [SerializeField] private Color _primaryTextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
-    [SerializeField] private Color _diagnosticsValueColour = new Color32(DiagnosticsValueRed , DiagnosticsValueGreen , DiagnosticsValueBlue , FullChannel);
-    [SerializeField] private Color _player1Colour = new Color32(Player1Red , Player1Green , Player1Blue , FullChannel);
-    [SerializeField] private Color _player1TextColour = new Color32(Player1TextRed , Player1TextGreen , Player1TextBlue , FullChannel);
-    [SerializeField] private Color _player2Colour = new Color32(Player2Red , Player2Green , Player2Blue , FullChannel);
-    [SerializeField] private Color _player2TextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
-    
-    public ScriptableEventProximityGameState StateUpdatedEvent{get => _stateUpdatedEvent; set => _stateUpdatedEvent = value;}
-    public ScriptableEventNetworkDiagnosticsSnapshot DiagnosticsUpdatedEvent{get => _diagnosticsUpdatedEvent; set => _diagnosticsUpdatedEvent = value;}
+    [SerializeField] private Color cardBackgroundColour = new Color32(CardRed , CardGreen , CardBlue , CardAlpha);
+    [SerializeField] private Color diagnosticsValueColour = new Color32(DiagnosticsValueRed , DiagnosticsValueGreen , DiagnosticsValueBlue , FullChannel);
+    [SerializeField] private Color inactiveBorderColour = new Color32(InactiveBorderRed , InactiveBorderGreen , InactiveBorderBlue , FullChannel);
+    [SerializeField] private Color mutedTextColour = new Color32(MutedTextRed , MutedTextGreen , MutedTextBlue , FullChannel);
+    [SerializeField] private Color player1Colour = new Color32(Player1Red , Player1Green , Player1Blue , FullChannel);
+    [SerializeField] private Color player1TextColour = new Color32(Player1TextRed , Player1TextGreen , Player1TextBlue , FullChannel);
+    [SerializeField] private Color player2Colour = new Color32(Player2Red , Player2Green , Player2Blue , FullChannel);
+    [SerializeField] private Color player2TextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
+    [SerializeField] private Color primaryTextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
+
+    public ScriptableEventProximityGameState StateUpdatedEvent{get => stateUpdatedEvent; set => stateUpdatedEvent = value;}
+    public ScriptableEventNetworkDiagnosticsSnapshot DiagnosticsUpdatedEvent{get => diagnosticsUpdatedEvent; set => diagnosticsUpdatedEvent = value;}
     public string DisplayedP1ScoreText => _p1ScoreLabel != null ? _p1ScoreLabel.text : string.Empty;
     public string DisplayedP1BuffsText => _p1BuffsLabel != null ? _p1BuffsLabel.text : string.Empty;
     public string DisplayedP1CapturesText => _p1CapturesLabel != null ? _p1CapturesLabel.text : string.Empty;
@@ -144,9 +144,9 @@ namespace Runtime.Presentation
 
     private void Awake()
     {
-      if(_panelRenderer == null) { _panelRenderer = GetComponent<PanelRenderer>(); }
+      if(panelRenderer == null) { panelRenderer = GetComponent<PanelRenderer>(); }
 
-      if(_panelRenderer != null) { _panelRenderer.RegisterUIReloadCallback(HandleUIReload); }
+      if(panelRenderer != null) { panelRenderer.RegisterUIReloadCallback(HandleUIReload); }
     }
 
     private void OnEnable() { BindPresenter(); }
@@ -155,7 +155,7 @@ namespace Runtime.Presentation
 
     private void OnDestroy()
     {
-      if(_panelRenderer != null) { _panelRenderer.UnregisterUIReloadCallback(HandleUIReload); }
+      if(panelRenderer != null) { panelRenderer.UnregisterUIReloadCallback(HandleUIReload); }
 
       UnbindPresenter();
     }
@@ -164,9 +164,9 @@ namespace Runtime.Presentation
     {
       UnbindPresenter();
 
-      if(_stateUpdatedEvent == null && _diagnosticsUpdatedEvent == null) { return; }
+      if(stateUpdatedEvent == null && diagnosticsUpdatedEvent == null) { return; }
 
-      _presenter = new ProximityHudPresenter(this , _stateUpdatedEvent , _diagnosticsUpdatedEvent);
+      _presenter = new(this , stateUpdatedEvent , diagnosticsUpdatedEvent);
       _presenter.Enable();
     }
 
@@ -183,7 +183,7 @@ namespace Runtime.Presentation
       rootContainer.Clear();
       rootContainer.pickingMode = PickingMode.Ignore;
 
-      var hudRoot = new VisualElement { name = HudRootName , pickingMode = PickingMode.Ignore };
+      VisualElement hudRoot = new() { name = HudRootName , pickingMode = PickingMode.Ignore };
       hudRoot.style.position = Position.Absolute;
       hudRoot.style.left = ZeroPixels;
       hudRoot.style.right = ZeroPixels;
@@ -262,7 +262,7 @@ namespace Runtime.Presentation
       _hasRenderedInitialDiagnostics = true;
     }
 
-    private void HandleUIReload(PanelRenderer panelRenderer , VisualElement rootElement , int version)
+    private void HandleUIReload(PanelRenderer renderer , VisualElement rootElement , int version)
     {
       if(version == _uiVersion) { return; }
 
@@ -284,17 +284,17 @@ namespace Runtime.Presentation
 
     private VisualElement BuildScoreboardBar()
     {
-      var bar = new VisualElement { name = ScoreboardBarName , pickingMode = PickingMode.Ignore };
+      VisualElement bar = new() { name = ScoreboardBarName , pickingMode = PickingMode.Ignore };
       bar.style.width = BarWidthPixels;
       bar.style.flexDirection = FlexDirection.Row;
       bar.style.alignItems = Align.Center;
       bar.style.justifyContent = Justify.SpaceBetween;
 
-      _player1Card = BuildPlayerCard(Player1TitleText , _player1Colour , out _p1ScoreLabel , out _p1BuffsLabel , out _p1CapturesLabel , out _p1LossesLabel);
+      _player1Card = BuildPlayerCard(Player1TitleText , player1Colour , out _p1ScoreLabel , out _p1BuffsLabel , out _p1CapturesLabel , out _p1LossesLabel);
 
-      var nextTileCard = BuildNextTileCard();
+      VisualElement nextTileCard = BuildNextTileCard();
 
-      _player2Card = BuildPlayerCard(Player2TitleText , _player2Colour , out _p2ScoreLabel , out _p2BuffsLabel , out _p2CapturesLabel , out _p2LossesLabel);
+      _player2Card = BuildPlayerCard(Player2TitleText , player2Colour , out _p2ScoreLabel , out _p2BuffsLabel , out _p2CapturesLabel , out _p2LossesLabel);
 
       bar.Add(_player1Card);
       bar.Add(nextTileCard);
@@ -304,30 +304,30 @@ namespace Runtime.Presentation
 
     private VisualElement BuildPlayerCard(string playerTitle , Color accentColour , out Label scoreLabel , out Label buffsLabel , out Label capturesLabel , out Label lossesLabel)
     {
-      var card = new VisualElement { pickingMode = PickingMode.Ignore };
+      VisualElement card = new() { pickingMode = PickingMode.Ignore };
       card.style.width = PlayerCardWidthPixels;
       card.style.flexDirection = FlexDirection.Column;
-      card.style.backgroundColor = new StyleColor(_cardBackgroundColour);
+      card.style.backgroundColor = new StyleColor(cardBackgroundColour);
       card.style.paddingTop = CardPaddingVerticalPixels;
       card.style.paddingBottom = CardPaddingVerticalPixels;
       card.style.paddingLeft = CardPaddingHorizontalPixels;
       card.style.paddingRight = CardPaddingHorizontalPixels;
       ApplyBorderRadius(card , CardCornerRadiusPixels);
-      ApplyBorder(card , CardBorderWidthPixels , _inactiveBorderColour);
+      ApplyBorder(card , CardBorderWidthPixels , inactiveBorderColour);
 
-      var headerRow = new VisualElement { pickingMode = PickingMode.Ignore };
+      VisualElement headerRow = new() { pickingMode = PickingMode.Ignore };
       headerRow.style.flexDirection = FlexDirection.Row;
       headerRow.style.justifyContent = Justify.SpaceBetween;
       headerRow.style.alignItems = Align.Center;
       headerRow.style.marginBottom = CardHeaderMarginBottomPixels;
 
-      var titleLabel = CreateLabel(playerTitle , PlayerTitleFontSize , accentColour , FontStyle.Bold);
-      scoreLabel = CreateLabel(string.Empty , PlayerScoreFontSize , _primaryTextColour , FontStyle.Bold);
+      Label titleLabel = CreateLabel(playerTitle , PlayerTitleFontSize , accentColour , FontStyle.Bold);
+      scoreLabel = CreateLabel(string.Empty , PlayerScoreFontSize , primaryTextColour , FontStyle.Bold);
 
       headerRow.Add(titleLabel);
       headerRow.Add(scoreLabel);
 
-      var statsRow = new VisualElement { pickingMode = PickingMode.Ignore };
+      VisualElement statsRow = new() { pickingMode = PickingMode.Ignore };
       statsRow.style.flexDirection = FlexDirection.Row;
       statsRow.style.justifyContent = Justify.SpaceBetween;
       statsRow.style.alignItems = Align.Center;
@@ -343,12 +343,12 @@ namespace Runtime.Presentation
 
     private VisualElement BuildStatColumn(string caption , out Label valueLabel)
     {
-      var column = new VisualElement { pickingMode = PickingMode.Ignore };
+      VisualElement column = new() { pickingMode = PickingMode.Ignore };
       column.style.flexDirection = FlexDirection.Column;
       column.style.alignItems = Align.Center;
 
-      var captionLabel = CreateLabel(caption , StatCaptionFontSize , _mutedTextColour , FontStyle.Bold);
-      valueLabel = CreateLabel(string.Empty , StatValueFontSize , _primaryTextColour , FontStyle.Bold);
+      Label captionLabel = CreateLabel(caption , StatCaptionFontSize , mutedTextColour , FontStyle.Bold);
+      valueLabel = CreateLabel(string.Empty , StatValueFontSize , primaryTextColour , FontStyle.Bold);
 
       column.Add(captionLabel);
       column.Add(valueLabel);
@@ -357,22 +357,22 @@ namespace Runtime.Presentation
 
     private VisualElement BuildNextTileCard()
     {
-      var card = new VisualElement { pickingMode = PickingMode.Ignore };
+      VisualElement card = new() { pickingMode = PickingMode.Ignore };
       card.style.width = NextTileCardWidthPixels;
       card.style.flexDirection = FlexDirection.Column;
       card.style.alignItems = Align.Center;
       card.style.justifyContent = Justify.Center;
-      card.style.backgroundColor = new StyleColor(_cardBackgroundColour);
+      card.style.backgroundColor = new StyleColor(cardBackgroundColour);
       card.style.paddingTop = CardPaddingVerticalPixels;
       card.style.paddingBottom = CardPaddingVerticalPixels;
       card.style.paddingLeft = CardPaddingHorizontalPixels;
       card.style.paddingRight = CardPaddingHorizontalPixels;
       ApplyBorderRadius(card , CardCornerRadiusPixels);
-      ApplyBorder(card , CardBorderWidthPixels , _inactiveBorderColour);
+      ApplyBorder(card , CardBorderWidthPixels , inactiveBorderColour);
 
-      var captionLabel = CreateLabel(NextTileCaptionText , NextTileCaptionFontSize , _mutedTextColour , FontStyle.Bold);
+      Label captionLabel = CreateLabel(NextTileCaptionText , NextTileCaptionFontSize , mutedTextColour , FontStyle.Bold);
 
-      _nextTilePreviewLabel = CreateLabel(string.Empty , NextTileBadgeFontSize , _player1TextColour , FontStyle.Bold);
+      _nextTilePreviewLabel = CreateLabel(string.Empty , NextTileBadgeFontSize , player1TextColour , FontStyle.Bold);
       _nextTilePreviewLabel.style.width = NextTileBadgeSizePixels;
       _nextTilePreviewLabel.style.height = NextTileBadgeSizePixels;
       _nextTilePreviewLabel.style.marginTop = NextTileBadgeMarginVerticalPixels;
@@ -380,7 +380,7 @@ namespace Runtime.Presentation
       _nextTilePreviewLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
       ApplyBorderRadius(_nextTilePreviewLabel , NextTileBadgeRadiusPixels);
 
-      _turnIndicatorLabel = CreateLabel(string.Empty , TurnIndicatorFontSize , _player1Colour , FontStyle.Bold);
+      _turnIndicatorLabel = CreateLabel(string.Empty , TurnIndicatorFontSize , player1Colour , FontStyle.Bold);
 
       card.Add(captionLabel);
       card.Add(_nextTilePreviewLabel);
@@ -390,18 +390,18 @@ namespace Runtime.Presentation
 
     private VisualElement BuildDiagnosticsBar()
     {
-      var bar = new VisualElement { name = DiagnosticsBarName , pickingMode = PickingMode.Ignore };
+      VisualElement bar = new() { name = DiagnosticsBarName , pickingMode = PickingMode.Ignore };
       bar.style.width = BarWidthPixels;
       bar.style.flexDirection = FlexDirection.Row;
       bar.style.alignItems = Align.Center;
       bar.style.justifyContent = Justify.SpaceAround;
-      bar.style.backgroundColor = new StyleColor(_cardBackgroundColour);
+      bar.style.backgroundColor = new StyleColor(cardBackgroundColour);
       bar.style.paddingTop = DiagnosticsPaddingVerticalPixels;
       bar.style.paddingBottom = DiagnosticsPaddingVerticalPixels;
       bar.style.paddingLeft = DiagnosticsPaddingHorizontalPixels;
       bar.style.paddingRight = DiagnosticsPaddingHorizontalPixels;
       ApplyBorderRadius(bar , CardCornerRadiusPixels);
-      ApplyBorder(bar , DiagnosticsBorderWidthPixels , _inactiveBorderColour);
+      ApplyBorder(bar , DiagnosticsBorderWidthPixels , inactiveBorderColour);
 
       bar.Add(BuildDiagnosticColumn(SimulationTickCaptionText , out _simulationTickLabel));
       bar.Add(BuildDiagnosticColumn(SimulatedRttCaptionText , out _simulatedRttLabel));
@@ -411,12 +411,12 @@ namespace Runtime.Presentation
 
     private VisualElement BuildDiagnosticColumn(string caption , out Label valueLabel)
     {
-      var column = new VisualElement { pickingMode = PickingMode.Ignore };
+      VisualElement column = new() { pickingMode = PickingMode.Ignore };
       column.style.flexDirection = FlexDirection.Column;
       column.style.alignItems = Align.Center;
 
-      var captionLabel = CreateLabel(caption , DiagnosticsCaptionFontSize , _mutedTextColour , FontStyle.Bold);
-      valueLabel = CreateLabel(string.Empty , DiagnosticsValueFontSize , _diagnosticsValueColour , FontStyle.Bold);
+      Label captionLabel = CreateLabel(caption , DiagnosticsCaptionFontSize , mutedTextColour , FontStyle.Bold);
+      valueLabel = CreateLabel(string.Empty , DiagnosticsValueFontSize , diagnosticsValueColour , FontStyle.Bold);
 
       column.Add(captionLabel);
       column.Add(valueLabel);
@@ -426,8 +426,8 @@ namespace Runtime.Presentation
     private void ApplyActiveTurnAndNextTile(byte activePlayerId , byte nextTileValue)
     {
       bool isPlayer2 = activePlayerId == ProximityGameState.Player2Id;
-      Color activeBackground = isPlayer2 ? _player2Colour : _player1Colour;
-      Color activeText = isPlayer2 ? _player2TextColour : _player1TextColour;
+      Color activeBackground = isPlayer2 ? player2Colour : player1Colour;
+      Color activeText = isPlayer2 ? player2TextColour : player1TextColour;
 
       _nextTilePreviewLabel.style.backgroundColor = new StyleColor(activeBackground);
       _nextTilePreviewLabel.style.color = new StyleColor(activeText);
@@ -436,8 +436,8 @@ namespace Runtime.Presentation
       _turnIndicatorLabel.text = isPlayer2 ? Player2TurnText : Player1TurnText;
       _turnIndicatorLabel.style.color = new StyleColor(activeBackground);
 
-      ApplyBorderColour(_player1Card , isPlayer2 ? _inactiveBorderColour : _player1Colour);
-      ApplyBorderColour(_player2Card , isPlayer2 ? _player2Colour : _inactiveBorderColour);
+      ApplyBorderColour(_player1Card , isPlayer2 ? inactiveBorderColour : player1Colour);
+      ApplyBorderColour(_player2Card , isPlayer2 ? player2Colour : inactiveBorderColour);
     }
 
     private void WarmUpLabels()
@@ -469,7 +469,7 @@ namespace Runtime.Presentation
 
     private static Label CreateLabel(string text , float fontSize , Color colour , FontStyle fontStyle)
     {
-      var label = new Label(text) { pickingMode = PickingMode.Ignore };
+      Label label = new(text) { pickingMode = PickingMode.Ignore };
       label.style.fontSize = fontSize;
       label.style.color = new StyleColor(colour);
       label.style.unityFontStyleAndWeight = fontStyle;
@@ -503,7 +503,7 @@ namespace Runtime.Presentation
 
     private static void ApplyBorderColour(VisualElement element , Color colour)
     {
-      var styleColour = new StyleColor(colour);
+      StyleColor styleColour = new(colour);
       element.style.borderLeftColor = styleColour;
       element.style.borderRightColor = styleColour;
       element.style.borderTopColor = styleColour;

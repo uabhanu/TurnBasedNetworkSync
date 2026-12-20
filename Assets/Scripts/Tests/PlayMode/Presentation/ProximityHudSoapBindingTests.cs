@@ -9,22 +9,23 @@ namespace Tests.PlayMode.Presentation
   using UnityEngine.UIElements;
 
   [TestFixture]
-  public class ProximityHudSoapBindingTests
+  public sealed class ProximityHudSoapBindingTests
   {
-    private const uint TestSeed = 1337u;
-    private const ushort TestRttMs = 60;
-    private const int WarmUpCellIndex = 10;
-    private const int MeasuredCellIndex = 11;
     private const uint ExpectedInitialTick = 0u;
     private const uint ExpectedTickAfterTwoMoves = 2u;
+    private const int MeasuredCellIndex = 11;
+    private const string TestHostObjectName = "ProximityHudSoapTestHost";
+    private const ushort TestRttMs = 60;
+    private const uint TestSeed = 1337u;
+    private const int WarmUpCellIndex = 10;
     private const long ZeroAllocatedBytes = 0L;
 
-    private GameObject _hostObject;
     private ScriptableEventInt _cellSelectedEvent;
-    private ScriptableEventProximityGameState _stateUpdatedEvent;
     private ScriptableEventNetworkDiagnosticsSnapshot _diagnosticsUpdatedEvent;
     private LocalProximityBoardDriver _driver;
+    private GameObject _hostObject;
     private ProximityHudView _hudView;
+    private ScriptableEventProximityGameState _stateUpdatedEvent;
     private VisualElement _testRoot;
 
     [SetUp]
@@ -34,12 +35,12 @@ namespace Tests.PlayMode.Presentation
       _stateUpdatedEvent = ScriptableObject.CreateInstance<ScriptableEventProximityGameState>();
       _diagnosticsUpdatedEvent = ScriptableObject.CreateInstance<ScriptableEventNetworkDiagnosticsSnapshot>();
 
-      _hostObject = new GameObject("ProximityHudSoapTestHost");
+      _hostObject = new(TestHostObjectName);
       _hudView = _hostObject.AddComponent<ProximityHudView>();
       _hudView.StateUpdatedEvent = _stateUpdatedEvent;
       _hudView.DiagnosticsUpdatedEvent = _diagnosticsUpdatedEvent;
 
-      _testRoot = new VisualElement();
+      _testRoot = new();
       _hudView.InitialiseHud(_testRoot);
       _hudView.BindPresenter();
 

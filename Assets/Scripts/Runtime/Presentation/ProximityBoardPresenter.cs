@@ -5,8 +5,9 @@ namespace Runtime.Presentation
 
   public sealed class ProximityBoardPresenter : IDisposable
   {
-    private readonly IProximityBoardView _view;
     private readonly ScriptableEventProximityGameState _stateUpdatedEvent;
+    private readonly IProximityBoardView _view;
+
     private bool _isEnabled;
 
     public ProximityBoardPresenter(IProximityBoardView view , ScriptableEventProximityGameState stateUpdatedEvent)
@@ -17,7 +18,7 @@ namespace Runtime.Presentation
 
     public void Enable()
     {
-      if(_isEnabled || _stateUpdatedEvent == null) return;
+      if(_isEnabled || _stateUpdatedEvent == null) { return; }
 
       _stateUpdatedEvent.OnRaised += HandleStateUpdated;
       _isEnabled = true;
@@ -25,7 +26,7 @@ namespace Runtime.Presentation
 
     public void Dispose()
     {
-      if(!_isEnabled || _stateUpdatedEvent == null) return;
+      if(!_isEnabled || _stateUpdatedEvent == null) { return; }
 
       _stateUpdatedEvent.OnRaised -= HandleStateUpdated;
       _isEnabled = false;

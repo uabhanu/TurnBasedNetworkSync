@@ -6,9 +6,11 @@ namespace Runtime.UI
 
   public sealed class SimulationTelemetryPresenter : IDisposable
   {
-    private readonly ISimulationTelemetryView _view;
-    private readonly ScriptableEventUint _tickEvent;
     private readonly ScriptableEventICommand _commandEvent;
+    private readonly ScriptableEventUint _tickEvent;
+    private readonly ISimulationTelemetryView _view;
+
+    private bool _isEnabled;
 
     public SimulationTelemetryPresenter(ISimulationTelemetryView view , ScriptableEventUint tickEvent , ScriptableEventICommand commandEvent)
     {
@@ -19,22 +21,30 @@ namespace Runtime.UI
 
     public void Enable()
     {
+      if(_isEnabled) { return; }
+
       if(_tickEvent != null) { _tickEvent.OnRaised += HandleTickDispatched; }
 
       if(_commandEvent != null) { _commandEvent.OnRaised += HandleCommandSubmitted; }
+
+      _isEnabled = true;
     }
 
     public void Disable()
     {
+      if(!_isEnabled) { return; }
+
       if(_tickEvent != null) { _tickEvent.OnRaised -= HandleTickDispatched; }
 
       if(_commandEvent != null) { _commandEvent.OnRaised -= HandleCommandSubmitted; }
+
+      _isEnabled = false;
     }
+
+    public void Dispose() { Disable(); }
 
     private void HandleTickDispatched(uint tick) { _view.UpdateTickDisplay(tick); }
 
     private void HandleCommandSubmitted(ICommand command) { _view.UpdateCommandDisplay(command); }
-
-    public void Dispose() { Disable(); }
   }
 }

@@ -13,9 +13,9 @@ namespace Tests.PlayMode.Simulation
     private const string TestListenerObjectName = "Test_Listener";
     private const uint TestTick = SimulationConstants.InitialTick + SimulationConstants.SingleTickStep;
 
-    private GameObject _listenerObject;
-    private SimulationPipelineListener _listener;
     private ScriptableEventICommand _commandSubmittedEvent;
+    private SimulationPipelineListener _listener;
+    private GameObject _listenerObject;
     private ScriptableEventUint _tickDispatchedEvent;
 
     private sealed class MockTestCommand : ICommand
@@ -27,6 +27,7 @@ namespace Tests.PlayMode.Simulation
       public long Timestamp{get;}
 
       public void Execute(IGameStateContext context) {}
+
       public byte[] Serialize() => Array.Empty<byte>();
     }
 
@@ -35,7 +36,7 @@ namespace Tests.PlayMode.Simulation
     {
       _commandSubmittedEvent = ScriptableObject.CreateInstance<ScriptableEventICommand>();
       _tickDispatchedEvent = ScriptableObject.CreateInstance<ScriptableEventUint>();
-      _listenerObject = new GameObject(TestListenerObjectName);
+      _listenerObject = new(TestListenerObjectName);
       _listener = _listenerObject.AddComponent<SimulationPipelineListener>();
       _listener.CommandSubmittedEvent = _commandSubmittedEvent;
       _listener.TickDispatchedEvent = _tickDispatchedEvent;

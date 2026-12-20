@@ -3,7 +3,7 @@ namespace Architecture.Core.Simulation
   using System;
 
   /// <summary>
-  /// Value-type entity snapshot matching zero-allocation network delta requirements.
+  ///   Value-type entity snapshot matching zero-allocation network delta requirements.
   /// </summary>
   public readonly struct EntityState : IEquatable<EntityState>
   {
@@ -29,5 +29,9 @@ namespace Architecture.Core.Simulation
     public override bool Equals(object obj) => obj is EntityState other && Equals(other);
 
     public override int GetHashCode() => HashCode.Combine(EntityId , OwnerId , NodeSector , NodeIndex , Health , Energy);
+
+    public static bool operator ==(EntityState left , EntityState right) => left.Equals(right);
+
+    public static bool operator !=(EntityState left , EntityState right) => !left.Equals(right);
   }
 }

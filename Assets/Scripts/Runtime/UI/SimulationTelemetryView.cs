@@ -5,21 +5,20 @@ namespace Runtime.UI
   using UnityEngine;
 
   [AddComponentMenu("TurnBasedSync/UI/Simulation Telemetry View")]
-  public class SimulationTelemetryView : MonoBehaviour , ISimulationTelemetryView
+  public sealed class SimulationTelemetryView : MonoBehaviour , ISimulationTelemetryView
   {
+    private SimulationTelemetryPresenter _presenter;
+
+    [Header("SOAP Event Channels")]
     [SerializeField] private ScriptableEventICommand commandSubmittedEvent;
     [SerializeField] private ScriptableEventUint tickDispatchedEvent;
 
+    public ScriptableEventICommand CommandSubmittedEvent{get => commandSubmittedEvent; set => commandSubmittedEvent = value;}
     public uint DisplayedTick{get; private set;}
     public ICommand LastReceivedCommand{get; private set;}
-
     public ScriptableEventUint TickDispatchedEvent{get => tickDispatchedEvent; set => tickDispatchedEvent = value;}
 
-    public ScriptableEventICommand CommandSubmittedEvent{get => commandSubmittedEvent; set => commandSubmittedEvent = value;}
-
-    private SimulationTelemetryPresenter _presenter;
-
-    private void Awake() { _presenter = new SimulationTelemetryPresenter(this , tickDispatchedEvent , commandSubmittedEvent); }
+    private void Awake() { _presenter = new(this , tickDispatchedEvent , commandSubmittedEvent); }
 
     private void OnEnable() { _presenter?.Enable(); }
 
