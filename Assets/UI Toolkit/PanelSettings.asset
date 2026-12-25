@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 19101, guid: 0000000000000000e000000000000000, type: 0}
   m_Name: PanelSettings
   m_EditorClassIdentifier: UnityEngine.dll::UnityEngine.UIElements.PanelSettings
-  themeUss: {fileID: -4733365628477956816, guid: 487b327d6914a7e4db244be442eb70e4, type: 3}
+  themeUss: {fileID: -4733365628477956816, guid: 51154393f2f02914da3258e406073973, type: 3}
   m_DisableNoThemeWarning: 0
   m_TargetTexture: {fileID: 0}
   m_RenderMode: 0
@@ -57,4 +57,4 @@ MonoBehaviour:
   m_SpriteShader: {fileID: 19012, guid: 0000000000000000f000000000000000, type: 0}
   m_ICUDataAsset: {fileID: 20204, guid: 0000000000000000f000000000000000, type: 0}
   forceGammaRendering: 0
-  textSettings: {fileID: 0}
+  textSettings: {fileID: 11400000, guid: aaccc30a9f1353d4483b0ac4ce9f51f9, type: 2}
