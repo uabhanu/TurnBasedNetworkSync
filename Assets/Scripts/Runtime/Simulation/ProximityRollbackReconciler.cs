@@ -20,6 +20,7 @@ namespace Runtime.Simulation
     public const int DefaultSnapshotCapacity = 64;
 
     public ProximityGameState CurrentState => _currentState;
+    public ulong CurrentStateHash => ProximityStateHasher.ComputeHash(in _currentState);
     public MatchOutcome CurrentMatchOutcome => ProximityRuleset.EvaluateMatchOutcome(in _currentState);
     public uint RollbackCount => _rollbackCount;
     public int SnapshotCount => _snapshotBuffer.Count;
@@ -35,8 +36,10 @@ namespace Runtime.Simulation
     public void Initialise(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget)
     {
       byte clampedPlayerCount = ProximityGameState.ClampPlayerCount(playerCount);
-      ProximityGameState initialState = new() { SimulationTick = InitialTick , PlayerCount = clampedPlayerCount , ActivePlayerId = ProximityGameState.Player1Id , MatchPhase = MatchPhase.Playing , TileBudget = tileBudget , TileDealer = new(seed) };
-      initialState.DrawNextTile();
+      byte normalisedTileBudget = tileBudget == ProximityGameState.UnlimitedTileBudget ? ProximityGameState.UnlimitedTileBudget : ProximityTileDealer.ResolveDeckCapacity(tileBudget);
+
+      ProximityGameState initialState = new() { SimulationTick = InitialTick , PlayerCount = clampedPlayerCount , ActivePlayerId = ProximityGameState.Player1Id , MatchPhase = MatchPhase.Playing , TileBudget = normalisedTileBudget , TileDealer = new(seed) };
+      ProximityTileDealer.TryDealNextTile(ref initialState , out _);
 
       Initialise(in initialState);
     }

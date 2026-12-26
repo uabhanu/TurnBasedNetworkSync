@@ -51,7 +51,7 @@ namespace Runtime.Commands
       else
       {
         state.AdvanceActivePlayer();
-        state.DrawNextTile();
+        ProximityTileDealer.TryDealNextTile(ref state , out _);
       }
 
       return MoveValidationResult.Valid;
