@@ -93,9 +93,9 @@ namespace Runtime.Presentation
       ProximityGameState currentState = _reconciler.CurrentState;
       byte targetCellIndex = (byte)cellIndex;
 
-      if(currentState.Owners[targetCellIndex] != ProximityGameState.EmptyOwner) { return; }
-
       PlaceTileCommand command = new() { CommandId = _nextCommandId , TargetTick = currentState.SimulationTick , PlayerId = currentState.ActivePlayerId , CellIndex = targetCellIndex , TileValue = currentState.NextTileValue };
+
+      if(ProximityRuleset.ValidateMove(in currentState , in command) != MoveValidationResult.Valid) { return; }
 
       _nextCommandId++;
       SubmitCommand(in command);

@@ -12,9 +12,12 @@ namespace Tests.Editor.Simulation
     private const byte BuffedMediumTileValue = 11;
     private const byte CellFour = 4;
     private const byte CellOne = 1;
+    private const byte CellThirty = 30;
     private const byte CellThree = 3;
+    private const byte CellTwenty = 20;
     private const byte CellTwo = 2;
     private const byte CellZero = 0;
+    private const uint CommandIdFive = 5u;
     private const uint CommandIdFour = 4u;
     private const uint CommandIdOne = 1u;
     private const uint CommandIdThree = 3u;
@@ -29,6 +32,7 @@ namespace Tests.Editor.Simulation
     private const int SmallCommandLogCapacity = 16;
     private const int SmallSnapshotCapacity = 2;
     private const uint TestSeed = 1337u;
+    private const uint TickFour = 4u;
     private const uint TickOne = 1u;
     private const uint TickThree = 3u;
     private const uint TickTwo = 2u;
@@ -67,16 +71,22 @@ namespace Tests.Editor.Simulation
     [Test]
     public void SubmitLateCommand_RollsBackAndReplaysDeterministically_WithZeroHeapAllocations()
     {
+      WarmUpRollbackPaths();
+
       ProximityRollbackReconciler reconciler = new();
       reconciler.Initialise(TestSeed);
-      
-      PlaceTileCommand moveOne = new() { CommandId = CommandIdOne , TargetTick = TickZero , PlayerId = ProximityGameState.Player1Id , CellIndex = CellZero , TileValue = LowTileValue };
+
+      PlaceTileCommand moveOne = new() { CommandId = CommandIdOne , TargetTick = TickZero , PlayerId = ProximityGameState.Player1Id , CellIndex = CellOne , TileValue = MediumTileValue };
+      PlaceTileCommand moveTwo = new() { CommandId = CommandIdTwo , TargetTick = TickOne , PlayerId = ProximityGameState.Player2Id , CellIndex = CellTwenty , TileValue = LowTileValue };
+      PlaceTileCommand speculativeMoveThree = new() { CommandId = CommandIdFour , TargetTick = TickTwo , PlayerId = ProximityGameState.Player1Id , CellIndex = CellThirty , TileValue = LowTileValue };
+      PlaceTileCommand moveFour = new() { CommandId = CommandIdFive , TargetTick = TickThree , PlayerId = ProximityGameState.Player2Id , CellIndex = CellTwo , TileValue = HighTileValue };
+
       reconciler.TrySubmitCommand(in moveOne , out _);
-      
-      PlaceTileCommand moveTwo = new() { CommandId = CommandIdTwo , TargetTick = TickOne , PlayerId = ProximityGameState.Player2Id , CellIndex = CellTwo , TileValue = HighTileValue };
       reconciler.TrySubmitCommand(in moveTwo , out _);
-      
-      PlaceTileCommand lateCommand = new() { CommandId = CommandIdZero , TargetTick = TickZero , PlayerId = ProximityGameState.Player1Id , CellIndex = CellOne , TileValue = MediumTileValue };
+      reconciler.TrySubmitCommand(in speculativeMoveThree , out _);
+      reconciler.TrySubmitCommand(in moveFour , out _);
+
+      PlaceTileCommand lateCommand = new() { CommandId = CommandIdThree , TargetTick = TickTwo , PlayerId = ProximityGameState.Player1Id , CellIndex = CellZero , TileValue = LowTileValue };
 
       long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
       bool accepted = reconciler.TrySubmitCommand(in lateCommand , out bool didRollback);
@@ -88,9 +98,11 @@ namespace Tests.Editor.Simulation
       Assert.That(accepted , Is.True);
       Assert.That(didRollback , Is.True);
       Assert.That(reconciler.RollbackCount , Is.EqualTo(ExpectedOneRollback));
-      Assert.That(finalState.SimulationTick , Is.EqualTo(TickThree));
+      Assert.That(finalState.SimulationTick , Is.EqualTo(TickFour));
       Assert.That(finalState.Values[CellOne] , Is.EqualTo(BuffedMediumTileValue));
       Assert.That(finalState.Owners[CellOne] , Is.EqualTo(ProximityGameState.Player2Id));
+      Assert.That(finalState.Owners[CellZero] , Is.EqualTo(ProximityGameState.Player1Id));
+      Assert.That(finalState.Owners[CellThirty] , Is.EqualTo(ProximityGameState.EmptyOwner));
       Assert.That(finalState.BuffUpsP1 , Is.EqualTo(ExpectedOneStat));
       Assert.That(finalState.CapturesP2 , Is.EqualTo(ExpectedOneStat));
       Assert.That(finalState.LossesP1 , Is.EqualTo(ExpectedOneStat));
@@ -107,11 +119,11 @@ namespace Tests.Editor.Simulation
       PlaceTileCommand cmdOne = new() { CommandId = CommandIdOne , TargetTick = TickZero , PlayerId = ProximityGameState.Player1Id , CellIndex = CellZero , TileValue = LowTileValue };
       PlaceTileCommand cmdTwo = new() { CommandId = CommandIdTwo , TargetTick = TickZero , PlayerId = ProximityGameState.Player2Id , CellIndex = CellOne , TileValue = HighTileValue };
       PlaceTileCommand cmdThree = new() { CommandId = CommandIdThree , TargetTick = TickOne , PlayerId = ProximityGameState.Player1Id , CellIndex = CellTwo , TileValue = MediumTileValue };
-      
+
       inOrderPeer.TrySubmitCommand(in cmdOne , out _);
       inOrderPeer.TrySubmitCommand(in cmdTwo , out _);
       inOrderPeer.TrySubmitCommand(in cmdThree , out _);
-      
+
       outOfOrderPeer.TrySubmitCommand(in cmdTwo , out _);
       outOfOrderPeer.TrySubmitCommand(in cmdThree , out _);
       outOfOrderPeer.TrySubmitCommand(in cmdOne , out bool didRollback);
@@ -190,6 +202,18 @@ namespace Tests.Editor.Simulation
       Assert.That(reconciler.CurrentState.SimulationTick , Is.EqualTo(TickTwo));
       Assert.That(reconciler.CurrentState.Owners[CellTwo] , Is.EqualTo(ProximityGameState.Player2Id));
       Assert.That(reconciler.CurrentState.CapturesP2 , Is.EqualTo(ExpectedOneStat));
+    }
+
+    private static void WarmUpRollbackPaths()
+    {
+      ProximityRollbackReconciler warmUp = new();
+      warmUp.Initialise(TestSeed);
+
+      PlaceTileCommand warmUpSecond = new() { CommandId = CommandIdTwo , TargetTick = TickZero , PlayerId = ProximityGameState.Player2Id , CellIndex = CellOne , TileValue = MediumTileValue };
+      PlaceTileCommand warmUpFirst = new() { CommandId = CommandIdOne , TargetTick = TickZero , PlayerId = ProximityGameState.Player1Id , CellIndex = CellZero , TileValue = LowTileValue };
+
+      warmUp.TrySubmitCommand(in warmUpSecond , out _);
+      warmUp.TrySubmitCommand(in warmUpFirst , out _);
     }
   }
 }

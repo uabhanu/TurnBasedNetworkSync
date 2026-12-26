@@ -12,11 +12,13 @@ namespace Tests.Editor.Presentation
   public sealed class ProximityHudViewTests
   {
     private const byte CellOne = 1;
+    private const byte CellTwenty = 20;
     private const byte CellTwo = 2;
     private const byte CellZero = 0;
     private const int ExpectedOneCount = 1;
     private const int ExpectedZeroCount = 0;
     private const uint FirstCommandId = 1u;
+    private const uint FourthCommandId = 4u;
     private const byte FriendlyBuffTileValue = 7;
     private const byte HighCaptureTileValue = 18;
     private const uint InitialTick = 0u;
@@ -54,7 +56,7 @@ namespace Tests.Editor.Presentation
     [Test]
     public void RenderGameState_UpdatesScoresBuffsCapturesLossesAndNextTile_WithZeroHeapAllocations()
     {
-      ProximityGameState state = new() { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(TestSeed) };
+      ProximityGameState state = new() { SimulationTick = InitialTick , PlayerCount = ProximityGameState.MinPlayerCount , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(TestSeed) };
       state.DrawNextTile();
       _hudView.RenderGameState(in state);
 
@@ -66,11 +68,15 @@ namespace Tests.Editor.Presentation
       PlaceTileCommand p2CaptureMove = new() { CommandId = SecondCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player2Id , CellIndex = CellOne , TileValue = HighCaptureTileValue };
       p2CaptureMove.Execute(ref state);
 
+      // P1 takes a non-adjacent turn at cell 20 so P2 legally acts next
+      PlaceTileCommand p1NonAdjacentMove = new() { CommandId = ThirdCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player1Id , CellIndex = CellTwenty , TileValue = LowEnemyTileValue };
+      p1NonAdjacentMove.Execute(ref state);
+
       // Warm-up render
       _hudView.RenderGameState(in state);
 
       // P2 places 7 at cell 2 -> buffs P2's adjacent cell 1 (P2 buff up +1)
-      PlaceTileCommand p2BuffMove = new() { CommandId = ThirdCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player2Id , CellIndex = CellTwo , TileValue = FriendlyBuffTileValue };
+      PlaceTileCommand p2BuffMove = new() { CommandId = FourthCommandId , TargetTick = state.SimulationTick , PlayerId = ProximityGameState.Player2Id , CellIndex = CellTwo , TileValue = FriendlyBuffTileValue };
       p2BuffMove.Execute(ref state);
 
       long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
@@ -91,7 +97,7 @@ namespace Tests.Editor.Presentation
     [Test]
     public void RenderGameState_RollbackRestoresPreviousStats_WithZeroHeapAllocations()
     {
-      ProximityGameState initialState = new() { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(TestSeed) };
+      ProximityGameState initialState = new() { SimulationTick = InitialTick , PlayerCount = ProximityGameState.MinPlayerCount , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(TestSeed) };
       initialState.DrawNextTile();
       _hudView.RenderGameState(in initialState);
 

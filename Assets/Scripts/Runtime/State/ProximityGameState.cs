@@ -6,15 +6,18 @@ namespace Runtime.State
   [StructLayout(LayoutKind.Sequential , Pack = 1)]
   public struct ProximityGameState : IEquatable<ProximityGameState>
   {
+    private const byte InitialOccupiedCellCount = 0;
     private const ushort InitialStatValue = 0;
     private const int InvalidPlayerIndex = -1;
+    private const byte OccupiedCellIncrement = 1;
     private const int Player1Index = 0;
     private const int Player2Index = 1;
     private const byte PlayerIdIncrement = 1;
     private const byte PlayerIdIndexOffset = 1;
     private const int StartCellIndex = 0;
     private const ushort StatIncrement = 1;
-    
+    private const byte TilesPlacedIncrement = 1;
+
     public const int Columns = 12;
     public const int Rows = 8;
     public const int TotalCells = Columns * Rows;
@@ -32,11 +35,17 @@ namespace Runtime.State
     public const byte MaxCellValue = byte.MaxValue;
     public const byte MaxTileValue = 20;
     public const byte MinTileValue = 1;
+    public const byte NoTileValue = 0;
+    public const byte UnlimitedTileBudget = 0;
 
     public uint SimulationTick;
     public byte PlayerCount;
     public byte ActivePlayerId;
     public byte NextTileValue;
+    public MatchPhase MatchPhase;
+    public byte OccupiedCellCount;
+    public byte TileBudget;
+    public byte TilesPlaced;
     public XorShift32 TileDealer;
 
     public ByteBuffer96 Owners;
@@ -48,6 +57,8 @@ namespace Runtime.State
     public UShortBuffer4 Losses;
 
     public readonly byte EffectivePlayerCount => ClampPlayerCount(PlayerCount);
+    public readonly bool IsBoardFull => OccupiedCellCount >= TotalCells;
+    public readonly bool IsTileBudgetExhausted => TileBudget > UnlimitedTileBudget && TilesPlaced >= TileBudget;
 
     public ushort ScoreP1{readonly get => Scores[Player1Index]; set => Scores[Player1Index] = value;}
     public ushort ScoreP2{readonly get => Scores[Player2Index]; set => Scores[Player2Index] = value;}
@@ -85,6 +96,14 @@ namespace Runtime.State
       ActivePlayerId = ActivePlayerId >= effectiveCount || ActivePlayerId < Player1Id ? Player1Id : (byte)(ActivePlayerId + PlayerIdIncrement);
     }
 
+    public void RecordTilePlaced() { TilesPlaced += TilesPlacedIncrement; }
+
+    public void CompleteMatch()
+    {
+      MatchPhase = MatchPhase.Completed;
+      NextTileValue = NoTileValue;
+    }
+
     public void RecordBuffUp(byte playerId)
     {
       if(TryGetPlayerIndex(playerId , out int index)) { BuffUps[index] = (ushort)(BuffUps[index] + StatIncrement); }
@@ -100,14 +119,21 @@ namespace Runtime.State
     public void RecalculateScores()
     {
       Scores.Clear();
+      byte occupiedCount = InitialOccupiedCellCount;
 
       for(int i = StartCellIndex ; i < TotalCells ; i++)
       {
-        if(TryGetPlayerIndex(Owners[i] , out int ownerIndex)) { Scores[ownerIndex] = (ushort)(Scores[ownerIndex] + Values[i]); }
+        if(TryGetPlayerIndex(Owners[i] , out int ownerIndex))
+        {
+          Scores[ownerIndex] = (ushort)(Scores[ownerIndex] + Values[i]);
+          occupiedCount += OccupiedCellIncrement;
+        }
       }
+
+      OccupiedCellCount = occupiedCount;
     }
 
-    public readonly bool Equals(ProximityGameState other) { return SimulationTick == other.SimulationTick && PlayerCount == other.PlayerCount && ActivePlayerId == other.ActivePlayerId && NextTileValue == other.NextTileValue && TileDealer.Equals(other.TileDealer) && Scores.Equals(other.Scores) && BuffUps.Equals(other.BuffUps) && Captures.Equals(other.Captures) && Losses.Equals(other.Losses) && Owners.Equals(other.Owners) && Values.Equals(other.Values); }
+    public readonly bool Equals(ProximityGameState other) { return SimulationTick == other.SimulationTick && PlayerCount == other.PlayerCount && ActivePlayerId == other.ActivePlayerId && NextTileValue == other.NextTileValue && MatchPhase == other.MatchPhase && OccupiedCellCount == other.OccupiedCellCount && TileBudget == other.TileBudget && TilesPlaced == other.TilesPlaced && TileDealer.Equals(other.TileDealer) && Scores.Equals(other.Scores) && BuffUps.Equals(other.BuffUps) && Captures.Equals(other.Captures) && Losses.Equals(other.Losses) && Owners.Equals(other.Owners) && Values.Equals(other.Values); }
 
     public readonly override bool Equals(object obj) => obj is ProximityGameState other && Equals(other);
 
@@ -118,6 +144,10 @@ namespace Runtime.State
       hash.Add(PlayerCount);
       hash.Add(ActivePlayerId);
       hash.Add(NextTileValue);
+      hash.Add(MatchPhase);
+      hash.Add(OccupiedCellCount);
+      hash.Add(TileBudget);
+      hash.Add(TilesPlaced);
       hash.Add(TileDealer);
       hash.Add(Scores);
       hash.Add(BuffUps);

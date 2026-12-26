@@ -1,5 +1,6 @@
 namespace Runtime.Commands
 {
+  using Simulation;
   using State;
   using System;
   using System.Runtime.InteropServices;
@@ -18,19 +19,15 @@ namespace Runtime.Commands
     public byte CellIndex;
     public byte TileValue;
 
-    public void Execute(ref ProximityGameState state)
+    public MoveValidationResult Execute(ref ProximityGameState state)
     {
-      if(!state.IsValidPlayerId(PlayerId)) { return; }
-
-      if(CellIndex >= ProximityGameState.TotalCells) { return; }
-
-      if(TileValue < ProximityGameState.MinTileValue || TileValue > ProximityGameState.MaxTileValue) { return; }
-
-      if(state.Owners[CellIndex] != ProximityGameState.EmptyOwner) { return; }
+      MoveValidationResult validationResult = ProximityRuleset.ValidateMove(in state , in this);
+      if(validationResult != MoveValidationResult.Valid) { return validationResult; }
 
       // 1. Place the tile
       state.Owners[CellIndex] = PlayerId;
       state.Values[CellIndex] = TileValue;
+      state.RecordTilePlaced();
 
       // 2. Resolve all 8 surrounding neighbours (orthogonal + diagonal)
       int x = CellIndex % ProximityGameState.Columns;
@@ -46,11 +43,18 @@ namespace Runtime.Commands
         }
       }
 
-      // 3. Update totals, deal next deterministic tile & advance turn
+      // 3. Update totals, advance tick & transition turn or match phase
       state.RecalculateScores();
-      state.AdvanceActivePlayer();
-      state.DrawNextTile();
       state.SimulationTick++;
+
+      if(ProximityRuleset.ShouldCompleteMatch(in state)) { state.CompleteMatch(); }
+      else
+      {
+        state.AdvanceActivePlayer();
+        state.DrawNextTile();
+      }
+
+      return MoveValidationResult.Valid;
     }
 
     public readonly bool Equals(PlaceTileCommand other) { return CommandId == other.CommandId && TargetTick == other.TargetTick && PlayerId == other.PlayerId && CellIndex == other.CellIndex && TileValue == other.TileValue; }
