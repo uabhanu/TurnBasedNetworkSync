@@ -20,6 +20,8 @@ namespace Runtime.Commands
 
     public void Execute(ref ProximityGameState state)
     {
+      if(!state.IsValidPlayerId(PlayerId)) { return; }
+
       if(CellIndex >= ProximityGameState.TotalCells) { return; }
 
       if(TileValue < ProximityGameState.MinTileValue || TileValue > ProximityGameState.MaxTileValue) { return; }
@@ -46,7 +48,7 @@ namespace Runtime.Commands
 
       // 3. Update totals, deal next deterministic tile & advance turn
       state.RecalculateScores();
-      state.ActivePlayerId = state.ActivePlayerId == ProximityGameState.Player1Id ? ProximityGameState.Player2Id : ProximityGameState.Player1Id;
+      state.AdvanceActivePlayer();
       state.DrawNextTile();
       state.SimulationTick++;
     }

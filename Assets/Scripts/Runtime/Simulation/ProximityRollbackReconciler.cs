@@ -5,9 +5,6 @@ namespace Runtime.Simulation
 
   public sealed class ProximityRollbackReconciler
   {
-    public const int DefaultCommandLogCapacity = 256;
-    public const int DefaultSnapshotCapacity = 64;
-
     private const uint InitialRollbackCount = 0u;
     private const uint InitialTick = 0u;
     private const uint RollbackIncrement = 1u;
@@ -18,6 +15,9 @@ namespace Runtime.Simulation
     private ProximityGameState _currentState;
     private bool _isInitialised;
     private uint _rollbackCount;
+    
+    public const int DefaultCommandLogCapacity = 256;
+    public const int DefaultSnapshotCapacity = 64;
 
     public ProximityGameState CurrentState => _currentState;
     public uint RollbackCount => _rollbackCount;
@@ -31,9 +31,10 @@ namespace Runtime.Simulation
       _commandLog = new(commandLogCapacity);
     }
 
-    public void Initialise(uint seed)
+    public void Initialise(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount)
     {
-      ProximityGameState initialState = new() { SimulationTick = InitialTick , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(seed) };
+      byte clampedPlayerCount = ProximityGameState.ClampPlayerCount(playerCount);
+      ProximityGameState initialState = new() { SimulationTick = InitialTick , PlayerCount = clampedPlayerCount , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(seed) };
       initialState.DrawNextTile();
 
       Initialise(in initialState);
@@ -59,7 +60,7 @@ namespace Runtime.Simulation
 
       if(!_isInitialised) { return false; }
 
-      if(command.CellIndex >= ProximityGameState.TotalCells || command.TileValue < ProximityGameState.MinTileValue || command.TileValue > ProximityGameState.MaxTileValue) { return false; }
+      if(!_currentState.IsValidPlayerId(command.PlayerId) || command.CellIndex >= ProximityGameState.TotalCells || command.TileValue < ProximityGameState.MinTileValue || command.TileValue > ProximityGameState.MaxTileValue) { return false; }
 
       if(_commandLog.Contains(command.CommandId , command.PlayerId) || _commandLog.IsFull) { return false; }
 
