@@ -16,7 +16,9 @@ namespace Runtime.State
     private const byte PlayerIdIndexOffset = 1;
     private const int StartCellIndex = 0;
     private const ushort StatIncrement = 1;
+    private const byte TilesDealtIncrement = 1;
     private const byte TilesPlacedIncrement = 1;
+    private const byte ZeroRemainingTiles = 0;
 
     public const int Columns = 12;
     public const int Rows = 8;
@@ -45,6 +47,7 @@ namespace Runtime.State
     public MatchPhase MatchPhase;
     public byte OccupiedCellCount;
     public byte TileBudget;
+    public byte TilesDealt;
     public byte TilesPlaced;
     public XorShift32 TileDealer;
 
@@ -57,8 +60,11 @@ namespace Runtime.State
     public UShortBuffer4 Losses;
 
     public readonly byte EffectivePlayerCount => ClampPlayerCount(PlayerCount);
+    public readonly byte EffectiveDeckCapacity => TileBudget == UnlimitedTileBudget || TileBudget > TotalCells ? (byte)TotalCells : TileBudget;
+    public readonly byte RemainingDeckTiles => TilesDealt >= EffectiveDeckCapacity ? ZeroRemainingTiles : (byte)(EffectiveDeckCapacity - TilesDealt);
     public readonly bool IsBoardFull => OccupiedCellCount >= TotalCells;
-    public readonly bool IsTileBudgetExhausted => TileBudget > UnlimitedTileBudget && TilesPlaced >= TileBudget;
+    public readonly bool IsDeckExhausted => TilesDealt >= EffectiveDeckCapacity;
+    public readonly bool IsTileBudgetExhausted => TileBudget > UnlimitedTileBudget && TilesPlaced >= EffectiveDeckCapacity;
 
     public ushort ScoreP1{readonly get => Scores[Player1Index]; set => Scores[Player1Index] = value;}
     public ushort ScoreP2{readonly get => Scores[Player2Index]; set => Scores[Player2Index] = value;}
@@ -88,7 +94,22 @@ namespace Runtime.State
 
     public readonly ushort GetLosses(byte playerId) => TryGetPlayerIndex(playerId , out int index) ? Losses[index] : InitialStatValue;
 
-    public void DrawNextTile() { NextTileValue = TileDealer.NextTileValue(); }
+    public bool TryDrawNextTile(out byte dealtTile)
+    {
+      if(MatchPhase == MatchPhase.Completed || IsBoardFull || IsDeckExhausted)
+      {
+        NextTileValue = NoTileValue;
+        dealtTile = NoTileValue;
+        return false;
+      }
+
+      dealtTile = TileDealer.NextTileValue();
+      NextTileValue = dealtTile;
+      TilesDealt += TilesDealtIncrement;
+      return true;
+    }
+
+    public void DrawNextTile() { TryDrawNextTile(out _); }
 
     public void AdvanceActivePlayer()
     {
@@ -133,7 +154,9 @@ namespace Runtime.State
       OccupiedCellCount = occupiedCount;
     }
 
-    public readonly bool Equals(ProximityGameState other) { return SimulationTick == other.SimulationTick && PlayerCount == other.PlayerCount && ActivePlayerId == other.ActivePlayerId && NextTileValue == other.NextTileValue && MatchPhase == other.MatchPhase && OccupiedCellCount == other.OccupiedCellCount && TileBudget == other.TileBudget && TilesPlaced == other.TilesPlaced && TileDealer.Equals(other.TileDealer) && Scores.Equals(other.Scores) && BuffUps.Equals(other.BuffUps) && Captures.Equals(other.Captures) && Losses.Equals(other.Losses) && Owners.Equals(other.Owners) && Values.Equals(other.Values); }
+    public readonly ulong ComputeStateHash() => ProximityStateHasher.ComputeHash(in this);
+
+    public readonly bool Equals(ProximityGameState other) { return SimulationTick == other.SimulationTick && PlayerCount == other.PlayerCount && ActivePlayerId == other.ActivePlayerId && NextTileValue == other.NextTileValue && MatchPhase == other.MatchPhase && OccupiedCellCount == other.OccupiedCellCount && TileBudget == other.TileBudget && TilesDealt == other.TilesDealt && TilesPlaced == other.TilesPlaced && TileDealer.Equals(other.TileDealer) && Scores.Equals(other.Scores) && BuffUps.Equals(other.BuffUps) && Captures.Equals(other.Captures) && Losses.Equals(other.Losses) && Owners.Equals(other.Owners) && Values.Equals(other.Values); }
 
     public readonly override bool Equals(object obj) => obj is ProximityGameState other && Equals(other);
 
@@ -147,6 +170,7 @@ namespace Runtime.State
       hash.Add(MatchPhase);
       hash.Add(OccupiedCellCount);
       hash.Add(TileBudget);
+      hash.Add(TilesDealt);
       hash.Add(TilesPlaced);
       hash.Add(TileDealer);
       hash.Add(Scores);
