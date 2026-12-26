@@ -17,8 +17,10 @@ namespace Tests.Editor.Simulation
     private const byte CellOne = 1;
     private const byte CellSeven = 7;
     private const byte CellSix = 6;
+    private const byte CellThirty = 30;
     private const byte CellThree = 3;
     private const byte CellTwelve = 12;
+    private const byte CellTwenty = 20;
     private const byte CellTwo = 2;
     private const byte CellZero = 0;
     private const uint CommandIdEight = 8u;
@@ -35,11 +37,12 @@ namespace Tests.Editor.Simulation
     private const uint ExpectedMultiWaveFinalTick = 9u;
     private const uint ExpectedOneRollback = 1u;
     private const ushort ExpectedOneStat = 1;
-    private const uint ExpectedReversalFinalTick = 3u;
+    private const uint ExpectedReversalFinalTick = 4u;
     private const uint ExpectedReverseWaveRollbacks = 6u;
-    private const uint ExpectedWrappedFinalTick = 13u;
+    private const uint ExpectedWrappedFinalTick = 12u;
     private const uint ExpectedZeroRollbacks = 0u;
     private const ushort ExpectedZeroStat = 0;
+    private const byte FillerTileValue = 5;
     private const byte FriendlyBuffSourceValue = 4;
     private const byte HighTileValue = 18;
     private const byte MediumTileValue = 10;
@@ -55,6 +58,7 @@ namespace Tests.Editor.Simulation
     private const uint TickOne = 1u;
     private const uint TickSix = 6u;
     private const uint TickThree = 3u;
+    private const uint TickTwo = 2u;
     private const uint TickZero = 0u;
     private const byte TileValueEight = 8;
     private const byte TileValueFifteen = 15;
@@ -84,9 +88,13 @@ namespace Tests.Editor.Simulation
       reconciler.Initialise(TestSeed);
 
       PlaceTileCommand initialTile = new() { CommandId = CommandIdOne , TargetTick = TickZero , PlayerId = ProximityGameState.Player1Id , CellIndex = CellOne , TileValue = ProtectedTileInitialValue };
-      PlaceTileCommand speculativeCapture = new() { CommandId = CommandIdThree , TargetTick = TickOne , PlayerId = ProximityGameState.Player2Id , CellIndex = CellTwo , TileValue = SpeculativeCaptureTileValue };
+      PlaceTileCommand nonAdjacentP2Move = new() { CommandId = CommandIdTwo , TargetTick = TickOne , PlayerId = ProximityGameState.Player2Id , CellIndex = CellTwenty , TileValue = FillerTileValue };
+      PlaceTileCommand speculativeP1Move = new() { CommandId = CommandIdFour , TargetTick = TickTwo , PlayerId = ProximityGameState.Player1Id , CellIndex = CellThirty , TileValue = FriendlyBuffSourceValue };
+      PlaceTileCommand speculativeCapture = new() { CommandId = CommandIdFive , TargetTick = TickThree , PlayerId = ProximityGameState.Player2Id , CellIndex = CellTwo , TileValue = SpeculativeCaptureTileValue };
 
       reconciler.TrySubmitCommand(in initialTile , out _);
+      reconciler.TrySubmitCommand(in nonAdjacentP2Move , out _);
+      reconciler.TrySubmitCommand(in speculativeP1Move , out _);
       reconciler.TrySubmitCommand(in speculativeCapture , out _);
 
       ProximityGameState speculativeState = reconciler.CurrentState;
@@ -94,7 +102,7 @@ namespace Tests.Editor.Simulation
       Assert.That(speculativeState.CapturesP2 , Is.EqualTo(ExpectedOneStat));
       Assert.That(speculativeState.LossesP1 , Is.EqualTo(ExpectedOneStat));
 
-      PlaceTileCommand lateFriendlyBuff = new() { CommandId = CommandIdTwo , TargetTick = TickZero , PlayerId = ProximityGameState.Player1Id , CellIndex = CellZero , TileValue = FriendlyBuffSourceValue };
+      PlaceTileCommand lateFriendlyBuff = new() { CommandId = CommandIdThree , TargetTick = TickTwo , PlayerId = ProximityGameState.Player1Id , CellIndex = CellZero , TileValue = FriendlyBuffSourceValue };
 
       long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
       bool accepted = reconciler.TrySubmitCommand(in lateFriendlyBuff , out bool didRollback);
@@ -109,6 +117,8 @@ namespace Tests.Editor.Simulation
       Assert.That(reconciledState.SimulationTick , Is.EqualTo(ExpectedReversalFinalTick));
       Assert.That(reconciledState.Owners[CellOne] , Is.EqualTo(ProximityGameState.Player1Id));
       Assert.That(reconciledState.Values[CellOne] , Is.EqualTo(BuffedProtectionTileValue));
+      Assert.That(reconciledState.Owners[CellZero] , Is.EqualTo(ProximityGameState.Player1Id));
+      Assert.That(reconciledState.Owners[CellThirty] , Is.EqualTo(ProximityGameState.EmptyOwner));
       Assert.That(reconciledState.BuffUpsP1 , Is.EqualTo(ExpectedOneStat));
       Assert.That(reconciledState.CapturesP2 , Is.EqualTo(ExpectedZeroStat));
       Assert.That(reconciledState.LossesP1 , Is.EqualTo(ExpectedZeroStat));
@@ -259,6 +269,8 @@ namespace Tests.Editor.Simulation
       Assert.That(wrappedPeer.RollbackCount , Is.EqualTo(ExpectedOneRollback));
       Assert.That(canonicalPeer.RollbackCount , Is.EqualTo(ExpectedZeroRollbacks));
       Assert.That(wrappedPeer.CurrentState.SimulationTick , Is.EqualTo(ExpectedWrappedFinalTick));
+      Assert.That(wrappedPeer.CurrentState.Owners[CellTwelve] , Is.EqualTo(ProximityGameState.Player1Id));
+      Assert.That(wrappedPeer.CurrentState.Owners[CellEight] , Is.EqualTo(ProximityGameState.EmptyOwner));
       Assert.That(wrappedPeer.CurrentState.Equals(canonicalPeer.CurrentState) , Is.True);
     }
 

@@ -13,7 +13,7 @@ namespace Tests.PlayMode.Presentation
   public sealed class ProximityRollbackSoapBindingTests
   {
     private const uint ExpectedOneRollback = 1u;
-    private const uint ExpectedTickAfterRollback = 3u;
+    private const uint ExpectedTickAfterRollback = 2u;
     private const uint ExpectedZeroRollbacks = 0u;
     private const int FirstCellIndex = 0;
     private const byte LateCellIndex = 1;
@@ -101,6 +101,8 @@ namespace Tests.PlayMode.Presentation
       Assert.That(accepted , Is.True);
       Assert.That(_driver.RollbackCount , Is.EqualTo(ExpectedOneRollback));
       Assert.That(_driver.CurrentState.SimulationTick , Is.EqualTo(ExpectedTickAfterRollback));
+      Assert.That(_driver.CurrentState.Owners[LateCellIndex] , Is.EqualTo(ProximityGameState.Player2Id));
+      Assert.That(_driver.CurrentState.Owners[FirstCellIndex] , Is.EqualTo(ProximityGameState.EmptyOwner));
       Assert.That(_hudView.DisplayedRollbackCountText , Is.EqualTo(HudNumberTextCache.GetIntegerLabel(ExpectedOneRollback)));
       Assert.That(_hudView.DisplayedSimulationTickText , Is.EqualTo(HudNumberTextCache.GetIntegerLabel(ExpectedTickAfterRollback)));
       Assert.That(_hudView.DisplayedP1ScoreText , Is.EqualTo(HudNumberTextCache.GetIntegerLabel(_driver.CurrentState.ScoreP1)));

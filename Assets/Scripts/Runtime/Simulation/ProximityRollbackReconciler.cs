@@ -15,11 +15,12 @@ namespace Runtime.Simulation
     private ProximityGameState _currentState;
     private bool _isInitialised;
     private uint _rollbackCount;
-    
+
     public const int DefaultCommandLogCapacity = 256;
     public const int DefaultSnapshotCapacity = 64;
 
     public ProximityGameState CurrentState => _currentState;
+    public MatchOutcome CurrentMatchOutcome => ProximityRuleset.EvaluateMatchOutcome(in _currentState);
     public uint RollbackCount => _rollbackCount;
     public int SnapshotCount => _snapshotBuffer.Count;
     public int LoggedCommandCount => _commandLog.Count;
@@ -31,10 +32,10 @@ namespace Runtime.Simulation
       _commandLog = new(commandLogCapacity);
     }
 
-    public void Initialise(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount)
+    public void Initialise(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget)
     {
       byte clampedPlayerCount = ProximityGameState.ClampPlayerCount(playerCount);
-      ProximityGameState initialState = new() { SimulationTick = InitialTick , PlayerCount = clampedPlayerCount , ActivePlayerId = ProximityGameState.Player1Id , TileDealer = new(seed) };
+      ProximityGameState initialState = new() { SimulationTick = InitialTick , PlayerCount = clampedPlayerCount , ActivePlayerId = ProximityGameState.Player1Id , MatchPhase = MatchPhase.Playing , TileBudget = tileBudget , TileDealer = new(seed) };
       initialState.DrawNextTile();
 
       Initialise(in initialState);
@@ -83,6 +84,8 @@ namespace Runtime.Simulation
         ReplayFromIndex(insertIndex);
         return true;
       }
+
+      if(_currentState.MatchPhase == MatchPhase.Completed) { return false; }
 
       _commandLog.TryInsertAt(insertIndex , in command);
 
