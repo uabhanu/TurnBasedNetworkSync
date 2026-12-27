@@ -56,6 +56,17 @@ namespace Runtime.Simulation
       _snapshotBuffer.RecordSnapshot(_currentState.SimulationTick , in _currentState);
     }
 
+    public void ApplyAuthoritativeSnapshot(in ProximityGameState authoritativeState)
+    {
+      _snapshotBuffer.Clear();
+      _commandLog.Clear();
+
+      _currentState = authoritativeState;
+      _isInitialised = true;
+
+      _snapshotBuffer.RecordSnapshot(_currentState.SimulationTick , in _currentState);
+    }
+
     public bool TryGetSnapshot(uint tick , out ProximityGameState snapshot) { return _snapshotBuffer.TryGetSnapshot(tick , out snapshot); }
 
     public bool TrySubmitCommand(in PlaceTileCommand command , out bool didRollback)
