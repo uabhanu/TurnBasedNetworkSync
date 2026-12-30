@@ -9,6 +9,7 @@ namespace Runtime.Lobby
     ProtocolMismatch = 4 ,
     NotHost = 5 ,
     InsufficientPlayers = 6 ,
-    PlayersNotReady = 7
+    PlayersNotReady = 7 ,
+    SeatUnavailable = 8
   }
 }
