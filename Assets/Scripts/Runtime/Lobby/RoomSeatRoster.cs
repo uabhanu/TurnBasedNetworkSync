@@ -7,10 +7,7 @@ namespace Runtime.Lobby
   [StructLayout(LayoutKind.Sequential , Pack = 1)]
   public struct RoomSeatRoster : IEquatable<RoomSeatRoster>
   {
-    private const int BitShiftBase = 1;
-    private const byte PeerIdBitOffset = 1;
     private const byte ZeroCount = 0;
-    private const byte ZeroMask = 0;
 
     public byte AssignedPeerId;
     public byte HostPeerId;
@@ -23,32 +20,17 @@ namespace Runtime.Lobby
 
     public readonly bool IsHost => IsAssigned && AssignedPeerId == HostPeerId;
 
-    public readonly byte OccupiedPlayerCount
-    {
-      get
-      {
-        byte count = ZeroCount;
-        for(byte peerId = ProximityGameState.Player1Id ; peerId <= ProximityGameState.MaxPlayerCount ; peerId++)
-        {
-          if(IsSeatOccupied(peerId)) { count++; }
-        }
+    public readonly byte OccupiedPlayerCount => SeatMaskUtility.CountSeats(OccupiedSeatMask , ProximityGameState.MaxPlayerCount);
 
-        return count;
-      }
-    }
+    public readonly bool AreAllOccupiedSeatsReady => OccupiedPlayerCount > ZeroCount && (OccupiedSeatMask & ReadySeatMask) == OccupiedSeatMask;
 
-    public readonly bool AreAllSeatedPlayersReady => OccupiedPlayerCount >= ProximityGameState.MinPlayerCount && (OccupiedSeatMask & ReadySeatMask) == OccupiedSeatMask;
+    public readonly bool AreAllSeatedPlayersReady => OccupiedPlayerCount >= ProximityGameState.MinPlayerCount && AreAllOccupiedSeatsReady;
 
-    public readonly bool IsSeatOccupied(byte peerId) => IsBitSet(OccupiedSeatMask , peerId);
+    public readonly bool IsSeatOccupied(byte peerId) => SeatMaskUtility.IsSeatSet(OccupiedSeatMask , peerId);
 
-    public readonly bool IsSeatReady(byte peerId) => IsBitSet(ReadySeatMask , peerId);
+    public readonly bool IsSeatReady(byte peerId) => SeatMaskUtility.IsSeatSet(ReadySeatMask , peerId);
 
-    public static byte CreateSeatBit(byte peerId)
-    {
-      if(peerId < ProximityGameState.Player1Id || peerId > ProximityGameState.MaxPlayerCount) { return ZeroMask; }
-
-      return (byte)(BitShiftBase << (peerId - PeerIdBitOffset));
-    }
+    public static byte CreateSeatBit(byte peerId) => SeatMaskUtility.CreateSeatBit(peerId);
 
     public readonly bool Equals(RoomSeatRoster other) => AssignedPeerId == other.AssignedPeerId && HostPeerId == other.HostPeerId && MaxPlayerCount == other.MaxPlayerCount && OccupiedSeatMask == other.OccupiedSeatMask && ReadySeatMask == other.ReadySeatMask && Phase == other.Phase;
 
@@ -59,11 +41,5 @@ namespace Runtime.Lobby
     public static bool operator ==(RoomSeatRoster left , RoomSeatRoster right) => left.Equals(right);
 
     public static bool operator !=(RoomSeatRoster left , RoomSeatRoster right) => !left.Equals(right);
-
-    private static bool IsBitSet(byte mask , byte peerId)
-    {
-      byte bit = CreateSeatBit(peerId);
-      return bit != ZeroMask && (mask & bit) != ZeroMask;
-    }
   }
 }

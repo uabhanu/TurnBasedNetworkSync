@@ -191,6 +191,7 @@ namespace Tests.PlayMode.Transport
       {
         room.MaxPlayers = requestedPlayers;
         room.Phase = LobbyRoomPhase.WaitingForPlayers;
+        room.AiSeatMask = ZeroMask;
       }
 
       byte assignedSeat = UnassignedSeatId;
@@ -226,7 +227,7 @@ namespace Tests.PlayMode.Transport
         return true;
       }
 
-      if(room.Phase != LobbyRoomPhase.InMatch || requestedSeat < ProximityGameState.Player1Id || requestedSeat > room.MaxPlayers)
+      if(room.Phase != LobbyRoomPhase.InMatch || requestedSeat < ProximityGameState.Player1Id || requestedSeat > room.MaxPlayers || SeatMaskUtility.IsSeatSet(room.AiSeatMask , requestedSeat))
       {
         SendError(sender , LobbyErrorCode.SeatUnavailable);
         return true;
@@ -265,7 +266,30 @@ namespace Tests.PlayMode.Transport
     {
       if(sender.AssignedSeatId != room.HostPeerId || !LobbyPacketCodec.TryDecodeMatchHandshake(frame , out MatchHandshakePacket packet)) { return false; }
 
+      if(packet.PlayerCount < ProximityGameState.MinPlayerCount || packet.PlayerCount > room.MaxPlayers)
+      {
+        SendError(sender , LobbyErrorCode.SeatUnavailable);
+        return true;
+      }
+
+      byte occupiedMask = ComputeOccupiedMask(room);
+      byte validSeatsMask = SeatMaskUtility.CreateAllSeatsMask(packet.PlayerCount);
+      if((packet.AiSeatMask & ~validSeatsMask) != ZeroMask || (packet.AiSeatMask & occupiedMask) != ZeroMask)
+      {
+        SendError(sender , LobbyErrorCode.SeatUnavailable);
+        return true;
+      }
+
+      int totalParticipants = CountSeatedPeers(room) + SeatMaskUtility.CountSeats(packet.AiSeatMask , packet.PlayerCount);
+      if(totalParticipants < ProximityGameState.MinPlayerCount)
+      {
+        SendError(sender , LobbyErrorCode.InsufficientPlayers);
+        return true;
+      }
+
       room.Phase = LobbyRoomPhase.InMatch;
+      room.AiSeatMask = packet.AiSeatMask;
+
       for(byte seat = ProximityGameState.Player1Id ; seat <= ProximityGameState.MaxPlayerCount ; seat++)
       {
         FakePlayModeWebSocketClient recipient = room.Seats[seat - PeerIdIndexOffset];
@@ -295,7 +319,7 @@ namespace Tests.PlayMode.Transport
           any = DeliverOrDelay(target , frame) || any;
         }
 
-        return any;
+        return any || room.AiSeatMask != ZeroMask;
       }
 
       if(header.TargetPeerId < ProximityGameState.Player1Id || header.TargetPeerId > ProximityGameState.MaxPlayerCount || header.TargetPeerId == sender.AssignedSeatId) { return false; }
@@ -355,6 +379,18 @@ namespace Tests.PlayMode.Transport
       if(LobbyPacketCodec.TryEncodeRoomError(errorCode , _controlScratch , out int bytesWritten)) { target.TryEnqueueInbound(new ReadOnlySpan<byte>(_controlScratch , ZeroOffset , bytesWritten)); }
     }
 
+    private static byte ComputeOccupiedMask(RoomState room)
+    {
+      byte occupiedMask = ZeroMask;
+      for(byte seat = ProximityGameState.Player1Id ; seat <= ProximityGameState.MaxPlayerCount ; seat++)
+      {
+        FakePlayModeWebSocketClient occupant = room.Seats[seat - PeerIdIndexOffset];
+        if(occupant != null && occupant.IsConnected) { occupiedMask |= SeatMaskUtility.CreateSeatBit(seat); }
+      }
+
+      return occupiedMask;
+    }
+
     private static int CountSeatedPeers(RoomState room)
     {
       int count = ZeroCount;
@@ -372,6 +408,7 @@ namespace Tests.PlayMode.Transport
       public readonly FakePlayModeWebSocketClient[] Connections = new FakePlayModeWebSocketClient[MaxConnectionsPerRoom];
       public readonly FakePlayModeWebSocketClient[] Seats = new FakePlayModeWebSocketClient[ProximityGameState.MaxPlayerCount];
 
+      public byte AiSeatMask;
       public byte HostPeerId;
       public bool IsActive;
       public byte MaxPlayers;
@@ -381,6 +418,7 @@ namespace Tests.PlayMode.Transport
       {
         normalisedCode.CopyTo(Code);
         IsActive = true;
+        AiSeatMask = ZeroMask;
         HostPeerId = UnassignedSeatId;
         MaxPlayers = ProximityGameState.MaxPlayerCount;
         Phase = LobbyRoomPhase.WaitingForPlayers;
@@ -399,6 +437,7 @@ namespace Tests.PlayMode.Transport
       public void Reset()
       {
         IsActive = false;
+        AiSeatMask = ZeroMask;
         HostPeerId = UnassignedSeatId;
         MaxPlayers = ProximityGameState.MaxPlayerCount;
         Phase = LobbyRoomPhase.Disconnected;

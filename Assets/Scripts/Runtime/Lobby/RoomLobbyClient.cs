@@ -110,7 +110,7 @@ namespace Runtime.Lobby
       return _socketClient.TrySendBinary(new ReadOnlySpan<byte>(_sendBuffer , ZeroOffset , bytesWritten));
     }
 
-    public bool TryDispatchMatchHandshake(uint matchSeed , byte tileBudget , bool requireAllReady , out MatchHandshakePacket requestedPacket)
+    public bool TryDispatchMatchHandshake(uint matchSeed , byte tileBudget , bool requireAllReady , out MatchHandshakePacket requestedPacket , MatchRulesConfig rules = default , bool fillEmptySeatsWithAi = false)
     {
       requestedPacket = default;
 
@@ -122,14 +122,28 @@ namespace Runtime.Lobby
         return false;
       }
 
-      byte activePlayerCount = _roster.OccupiedPlayerCount;
-      if(activePlayerCount < ProximityGameState.MinPlayerCount)
+      byte occupiedCount = _roster.OccupiedPlayerCount;
+      byte targetPlayerCount;
+      byte aiSeatMask;
+
+      if(fillEmptySeatsWithAi)
       {
-        _lastError = LobbyErrorCode.InsufficientPlayers;
-        return false;
+        targetPlayerCount = ProximityGameState.ClampPlayerCount(_roster.MaxPlayerCount);
+        aiSeatMask = SeatMaskUtility.ComputeAutoFillAiMask(targetPlayerCount , _roster.OccupiedSeatMask);
+      }
+      else
+      {
+        if(occupiedCount < ProximityGameState.MinPlayerCount)
+        {
+          _lastError = LobbyErrorCode.InsufficientPlayers;
+          return false;
+        }
+
+        targetPlayerCount = occupiedCount;
+        aiSeatMask = SeatMaskUtility.EmptyMask;
       }
 
-      if(requireAllReady && !_roster.AreAllSeatedPlayersReady)
+      if(requireAllReady && !_roster.AreAllOccupiedSeatsReady)
       {
         _lastError = LobbyErrorCode.PlayersNotReady;
         return false;
@@ -137,7 +151,19 @@ namespace Runtime.Lobby
 
       if(tileBudget == ZeroTileBudget) { return false; }
 
-      MatchHandshakePacket packet = new() { MatchSeed = matchSeed , PlayerCount = activePlayerCount , AssignedPlayerId = UnassignedPeerId , TileBudget = tileBudget , HostPlayerId = _roster.HostPeerId };
+      MatchRulesConfig sanitisedRules = rules.Sanitised();
+      MatchHandshakePacket packet = new()
+      {
+        MatchSeed = matchSeed ,
+        PlayerCount = targetPlayerCount ,
+        AssignedPlayerId = UnassignedPeerId ,
+        TileBudget = tileBudget ,
+        HostPlayerId = _roster.HostPeerId ,
+        RuleFlags = sanitisedRules.RuleFlags ,
+        MinHoleCount = sanitisedRules.MinHoleCount ,
+        MaxHoleCount = sanitisedRules.MaxHoleCount ,
+        AiSeatMask = aiSeatMask
+      };
 
       if(!LobbyPacketCodec.TryEncodeMatchHandshake(in packet , _sendBuffer , out int bytesWritten)) { return false; }
 
