@@ -107,3 +107,7 @@ InitTestScene*.unity*
 .idea/
 ProjectSettings/ProjectAuditorSettings.asset
 ProjectSettings/ProjectSettings.asset
+
+# Cloudflare Worker Relay
+Relay/cloudflare-worker/node_modules/
+Relay/cloudflare-worker/.wrangler/
