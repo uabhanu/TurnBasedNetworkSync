@@ -1,0 +1,228 @@
+namespace Runtime.Lobby
+{
+  using State;
+  using System;
+  using System.Buffers.Binary;
+  using Transport;
+
+  public static class LobbyPacketCodec
+  {
+    private const int AssignedPeerOffset = 2;
+    private const int ErrorCodeOffset = 2;
+    private const byte FalseByte = 0;
+    private const int HandshakeAssignedPeerOffset = 7;
+    private const int HandshakeHostPeerOffset = 9;
+    private const int HandshakePlayerCountOffset = 6;
+    private const int HandshakeSeedByteSize = 4;
+    private const int HandshakeSeedOffset = 2;
+    private const int HandshakeTileBudgetOffset = 8;
+    private const int HostPeerOffset = 3;
+    private const int JoinProtocolVersionOffset = 3;
+    private const int JoinRequestedPlayerCountOffset = 2;
+    private const byte MaxErrorCodeValue = (byte)LobbyErrorCode.PlayersNotReady;
+    private const byte MaxMessageTypeValue = (byte)LobbyMessageType.RoomError;
+    private const byte MaxPhaseValue = (byte)LobbyRoomPhase.Closed;
+    private const int MaxPlayerCountOffset = 4;
+    private const byte MaxReadyByteValue = 1;
+    private const byte MaxSeatMask = 0x0F;
+    private const int MessageTypeOffset = 1;
+    private const int OccupiedMaskOffset = 5;
+    private const int PhaseOffset = 7;
+    private const int ReadyByteOffset = 2;
+    private const int ReadyMaskOffset = 6;
+    private const int SenderChannelOffset = 0;
+    private const byte TrueByte = 1;
+    private const byte UnassignedPeerId = 0;
+    private const int ZeroBytes = 0;
+    private const byte ZeroProtocolVersion = 0;
+    private const byte ZeroTileBudget = 0;
+
+    public const byte ControlChannelSenderId = 0;
+    public const int HeaderByteSize = 2;
+    public const int JoinRoomFrameSize = 4;
+    public const int MatchHandshakeFrameSize = 10;
+    public const int MaxControlFrameSize = 16;
+    public const int RoomErrorFrameSize = 3;
+    public const int SeatRosterFrameSize = 8;
+    public const int SetReadyFrameSize = 3;
+
+    public static bool TryPeekMessageType(ReadOnlySpan<byte> source , out LobbyMessageType messageType)
+    {
+      messageType = LobbyMessageType.None;
+
+      if(source.Length < HeaderByteSize || source[SenderChannelOffset] != ControlChannelSenderId) { return false; }
+
+      byte rawType = source[MessageTypeOffset];
+      if(rawType == (byte)LobbyMessageType.None || rawType > MaxMessageTypeValue) { return false; }
+
+      messageType = (LobbyMessageType)rawType;
+      return true;
+    }
+
+    public static bool TryEncodeJoinRoom(byte requestedPlayerCount , byte protocolVersion , Span<byte> destination , out int bytesWritten)
+    {
+      bytesWritten = ZeroBytes;
+
+      if(destination.Length < JoinRoomFrameSize || requestedPlayerCount < ProximityGameState.MinPlayerCount || requestedPlayerCount > ProximityGameState.MaxPlayerCount || protocolVersion == ZeroProtocolVersion) { return false; }
+
+      destination[SenderChannelOffset] = ControlChannelSenderId;
+      destination[MessageTypeOffset] = (byte)LobbyMessageType.JoinRoom;
+      destination[JoinRequestedPlayerCountOffset] = requestedPlayerCount;
+      destination[JoinProtocolVersionOffset] = protocolVersion;
+      bytesWritten = JoinRoomFrameSize;
+      return true;
+    }
+
+    public static bool TryDecodeJoinRoom(ReadOnlySpan<byte> source , out byte requestedPlayerCount , out byte protocolVersion)
+    {
+      requestedPlayerCount = ZeroProtocolVersion;
+      protocolVersion = ZeroProtocolVersion;
+
+      if(source.Length < JoinRoomFrameSize || !TryPeekMessageType(source , out LobbyMessageType messageType) || messageType != LobbyMessageType.JoinRoom) { return false; }
+
+      byte rawPlayers = source[JoinRequestedPlayerCountOffset];
+      byte rawProtocol = source[JoinProtocolVersionOffset];
+      if(rawPlayers < ProximityGameState.MinPlayerCount || rawPlayers > ProximityGameState.MaxPlayerCount || rawProtocol == ZeroProtocolVersion) { return false; }
+
+      requestedPlayerCount = rawPlayers;
+      protocolVersion = rawProtocol;
+      return true;
+    }
+
+    public static bool TryEncodeSeatRoster(in RoomSeatRoster roster , Span<byte> destination , out int bytesWritten)
+    {
+      bytesWritten = ZeroBytes;
+
+      if(destination.Length < SeatRosterFrameSize || !IsValidRoster(in roster)) { return false; }
+
+      destination[SenderChannelOffset] = ControlChannelSenderId;
+      destination[MessageTypeOffset] = (byte)LobbyMessageType.SeatRoster;
+      destination[AssignedPeerOffset] = roster.AssignedPeerId;
+      destination[HostPeerOffset] = roster.HostPeerId;
+      destination[MaxPlayerCountOffset] = roster.MaxPlayerCount;
+      destination[OccupiedMaskOffset] = roster.OccupiedSeatMask;
+      destination[ReadyMaskOffset] = roster.ReadySeatMask;
+      destination[PhaseOffset] = (byte)roster.Phase;
+      bytesWritten = SeatRosterFrameSize;
+      return true;
+    }
+
+    public static bool TryDecodeSeatRoster(ReadOnlySpan<byte> source , out RoomSeatRoster roster)
+    {
+      roster = default;
+
+      if(source.Length < SeatRosterFrameSize || !TryPeekMessageType(source , out LobbyMessageType messageType) || messageType != LobbyMessageType.SeatRoster) { return false; }
+
+      byte rawPhase = source[PhaseOffset];
+      if(rawPhase > MaxPhaseValue) { return false; }
+
+      RoomSeatRoster candidate = new() { AssignedPeerId = source[AssignedPeerOffset] , HostPeerId = source[HostPeerOffset] , MaxPlayerCount = source[MaxPlayerCountOffset] , OccupiedSeatMask = source[OccupiedMaskOffset] , ReadySeatMask = source[ReadyMaskOffset] , Phase = (LobbyRoomPhase)rawPhase };
+
+      if(!IsValidRoster(in candidate)) { return false; }
+
+      roster = candidate;
+      return true;
+    }
+
+    public static bool TryEncodeSetReady(bool isReady , Span<byte> destination , out int bytesWritten)
+    {
+      bytesWritten = ZeroBytes;
+
+      if(destination.Length < SetReadyFrameSize) { return false; }
+
+      destination[SenderChannelOffset] = ControlChannelSenderId;
+      destination[MessageTypeOffset] = (byte)LobbyMessageType.SetReady;
+      destination[ReadyByteOffset] = isReady ? TrueByte : FalseByte;
+      bytesWritten = SetReadyFrameSize;
+      return true;
+    }
+
+    public static bool TryDecodeSetReady(ReadOnlySpan<byte> source , out bool isReady)
+    {
+      isReady = false;
+
+      if(source.Length < SetReadyFrameSize || !TryPeekMessageType(source , out LobbyMessageType messageType) || messageType != LobbyMessageType.SetReady) { return false; }
+
+      byte rawReady = source[ReadyByteOffset];
+      if(rawReady > MaxReadyByteValue) { return false; }
+
+      isReady = rawReady == TrueByte;
+      return true;
+    }
+
+    public static bool TryEncodeMatchHandshake(in MatchHandshakePacket packet , Span<byte> destination , out int bytesWritten)
+    {
+      bytesWritten = ZeroBytes;
+
+      if(destination.Length < MatchHandshakeFrameSize || !IsValidHandshake(in packet)) { return false; }
+
+      destination[SenderChannelOffset] = ControlChannelSenderId;
+      destination[MessageTypeOffset] = (byte)LobbyMessageType.MatchHandshake;
+      BinaryPrimitives.WriteUInt32LittleEndian(destination.Slice(HandshakeSeedOffset , HandshakeSeedByteSize) , packet.MatchSeed);
+      destination[HandshakePlayerCountOffset] = packet.PlayerCount;
+      destination[HandshakeAssignedPeerOffset] = packet.AssignedPlayerId;
+      destination[HandshakeTileBudgetOffset] = packet.TileBudget;
+      destination[HandshakeHostPeerOffset] = packet.HostPlayerId;
+      bytesWritten = MatchHandshakeFrameSize;
+      return true;
+    }
+
+    public static bool TryDecodeMatchHandshake(ReadOnlySpan<byte> source , out MatchHandshakePacket packet)
+    {
+      packet = default;
+
+      if(source.Length < MatchHandshakeFrameSize || !TryPeekMessageType(source , out LobbyMessageType messageType) || messageType != LobbyMessageType.MatchHandshake) { return false; }
+
+      MatchHandshakePacket candidate = new() { MatchSeed = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(HandshakeSeedOffset , HandshakeSeedByteSize)) , PlayerCount = source[HandshakePlayerCountOffset] , AssignedPlayerId = source[HandshakeAssignedPeerOffset] , TileBudget = source[HandshakeTileBudgetOffset] , HostPlayerId = source[HandshakeHostPeerOffset] };
+
+      if(!IsValidHandshake(in candidate)) { return false; }
+
+      packet = candidate;
+      return true;
+    }
+
+    public static bool TryEncodeRoomError(LobbyErrorCode errorCode , Span<byte> destination , out int bytesWritten)
+    {
+      bytesWritten = ZeroBytes;
+
+      if(destination.Length < RoomErrorFrameSize || errorCode == LobbyErrorCode.None || (byte)errorCode > MaxErrorCodeValue) { return false; }
+
+      destination[SenderChannelOffset] = ControlChannelSenderId;
+      destination[MessageTypeOffset] = (byte)LobbyMessageType.RoomError;
+      destination[ErrorCodeOffset] = (byte)errorCode;
+      bytesWritten = RoomErrorFrameSize;
+      return true;
+    }
+
+    public static bool TryDecodeRoomError(ReadOnlySpan<byte> source , out LobbyErrorCode errorCode)
+    {
+      errorCode = LobbyErrorCode.None;
+
+      if(source.Length < RoomErrorFrameSize || !TryPeekMessageType(source , out LobbyMessageType messageType) || messageType != LobbyMessageType.RoomError) { return false; }
+
+      byte rawError = source[ErrorCodeOffset];
+      if(rawError == (byte)LobbyErrorCode.None || rawError > MaxErrorCodeValue) { return false; }
+
+      errorCode = (LobbyErrorCode)rawError;
+      return true;
+    }
+
+    private static bool IsValidRoster(in RoomSeatRoster roster)
+    {
+      bool validAssigned = roster.AssignedPeerId >= ProximityGameState.Player1Id && roster.AssignedPeerId <= ProximityGameState.MaxPlayerCount;
+      bool validHost = roster.HostPeerId == UnassignedPeerId || (roster.HostPeerId >= ProximityGameState.Player1Id && roster.HostPeerId <= ProximityGameState.MaxPlayerCount);
+      bool validCapacity = roster.MaxPlayerCount >= ProximityGameState.MinPlayerCount && roster.MaxPlayerCount <= ProximityGameState.MaxPlayerCount;
+      bool validMasks = (roster.OccupiedSeatMask & ~MaxSeatMask) == UnassignedPeerId && (roster.ReadySeatMask & ~MaxSeatMask) == UnassignedPeerId;
+      return validAssigned && validHost && validCapacity && validMasks;
+    }
+
+    private static bool IsValidHandshake(in MatchHandshakePacket packet)
+    {
+      bool validPlayers = packet.PlayerCount >= ProximityGameState.MinPlayerCount && packet.PlayerCount <= ProximityGameState.MaxPlayerCount;
+      bool validAssigned = packet.AssignedPlayerId == UnassignedPeerId || (packet.AssignedPlayerId >= ProximityGameState.Player1Id && packet.AssignedPlayerId <= ProximityGameState.MaxPlayerCount);
+      bool validHost = packet.HostPlayerId >= ProximityGameState.Player1Id && packet.HostPlayerId <= ProximityGameState.MaxPlayerCount;
+      bool validBudget = packet.TileBudget > ZeroTileBudget;
+      return validPlayers && validAssigned && validHost && validBudget;
+    }
+  }
+}
