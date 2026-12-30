@@ -8,6 +8,7 @@ namespace Runtime.State
     WrongTurn = 3 ,
     CellOutOfBounds = 4 ,
     CellOccupied = 5 ,
-    InvalidTileValue = 6
+    InvalidTileValue = 6 ,
+    CellBlockedByHole = 7
   }
 }

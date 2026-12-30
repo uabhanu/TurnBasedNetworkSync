@@ -25,12 +25,15 @@ namespace Runtime.Simulation
 
       if(command.TileValue < ProximityGameState.MinTileValue || command.TileValue > ProximityGameState.MaxTileValue) { return MoveValidationResult.InvalidTileValue; }
 
-      if(state.Owners[command.CellIndex] != ProximityGameState.EmptyOwner) { return MoveValidationResult.CellOccupied; }
+      byte cellOwner = state.Owners[command.CellIndex];
+      if(cellOwner == ProximityGameState.HoleOwner) { return MoveValidationResult.CellBlockedByHole; }
+
+      if(cellOwner != ProximityGameState.EmptyOwner) { return MoveValidationResult.CellOccupied; }
 
       return MoveValidationResult.Valid;
     }
 
-    public static bool ShouldCompleteMatch(in ProximityGameState state) { return state.IsBoardFull || state.IsTileBudgetExhausted; }
+    public static bool ShouldCompleteMatch(in ProximityGameState state) { return state.IsBoardFull || state.IsTileBudgetExhausted || state.AreAllPlayerDecksDepleted; }
 
     public static MatchOutcome EvaluateMatchOutcome(in ProximityGameState state)
     {

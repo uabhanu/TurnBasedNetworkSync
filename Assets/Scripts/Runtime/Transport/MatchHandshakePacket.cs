@@ -1,5 +1,6 @@
 namespace Runtime.Transport
 {
+  using State;
   using System;
   using System.Runtime.InteropServices;
 
@@ -11,12 +12,15 @@ namespace Runtime.Transport
     public byte AssignedPlayerId;
     public byte TileBudget;
     public byte HostPlayerId;
+    public MatchRuleFlags RuleFlags;
+    public byte MinHoleCount;
+    public byte MaxHoleCount;
 
-    public readonly bool Equals(MatchHandshakePacket other) { return MatchSeed == other.MatchSeed && PlayerCount == other.PlayerCount && AssignedPlayerId == other.AssignedPlayerId && TileBudget == other.TileBudget && HostPlayerId == other.HostPlayerId; }
+    public readonly bool Equals(MatchHandshakePacket other) { return MatchSeed == other.MatchSeed && PlayerCount == other.PlayerCount && AssignedPlayerId == other.AssignedPlayerId && TileBudget == other.TileBudget && HostPlayerId == other.HostPlayerId && RuleFlags == other.RuleFlags && MinHoleCount == other.MinHoleCount && MaxHoleCount == other.MaxHoleCount; }
 
     public readonly override bool Equals(object obj) => obj is MatchHandshakePacket other && Equals(other);
 
-    public readonly override int GetHashCode() => HashCode.Combine(MatchSeed , PlayerCount , AssignedPlayerId , TileBudget , HostPlayerId);
+    public readonly override int GetHashCode() => HashCode.Combine(MatchSeed , PlayerCount , AssignedPlayerId , TileBudget , HostPlayerId , RuleFlags , MinHoleCount , MaxHoleCount);
 
     public static bool operator ==(MatchHandshakePacket left , MatchHandshakePacket right) => left.Equals(right);
 

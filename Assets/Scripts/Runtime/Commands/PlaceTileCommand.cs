@@ -71,10 +71,10 @@ namespace Runtime.Commands
     {
       if(nx < MinGridCoordinate || nx >= ProximityGameState.Columns || ny < MinGridCoordinate || ny >= ProximityGameState.Rows) { return; }
 
-      int nIndex = ny * ProximityGameState.Columns + nx;
+      int nIndex = (ny * ProximityGameState.Columns) + nx;
       byte nOwner = state.Owners[nIndex];
 
-      if(nOwner == ProximityGameState.EmptyOwner) { return; }
+      if(nOwner == ProximityGameState.EmptyOwner || nOwner == ProximityGameState.HoleOwner) { return; }
 
       if(nOwner == placerId)
       {

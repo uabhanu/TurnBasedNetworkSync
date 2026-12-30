@@ -10,8 +10,8 @@ namespace Runtime.Presentation
     private const int NoHoveredCellIndex = -1;
     private const int StartIndex = 0;
     private const int UninitialisedUIVersion = -1;
-    private const int ZeroCount = 0;
     private const byte WarmUpTileValue = 1;
+    private const int ZeroCount = 0;
 
     private const float BoardFramePaddingPixels = 6f;
     private const float BoardFrameRadiusPixels = 8f;
@@ -44,6 +44,12 @@ namespace Runtime.Presentation
     private const byte Player2Blue = 229;
     private const byte Player2Green = 136;
     private const byte Player2Red = 30;
+    private const byte Player3Blue = 113;
+    private const byte Player3Green = 204;
+    private const byte Player3Red = 46;
+    private const byte Player4Blue = 15;
+    private const byte Player4Green = 196;
+    private const byte Player4Red = 241;
 
     private const string BoardGridName = "proximity-board-grid";
     private const string BoardRootName = "proximity-board-root";
@@ -72,10 +78,15 @@ namespace Runtime.Presentation
     [SerializeField] private Color boardFrameColour = new Color32(FrameRed , FrameGreen , FrameBlue , FullChannel);
     [SerializeField] private Color emptyCellColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
     [SerializeField] private Color emptyTextColour = new Color32(DarkTextChannel , DarkTextChannel , DarkTextChannel , FullChannel);
+    [SerializeField] private Color holeCellColour = new Color32(BackdropRed , BackdropGreen , BackdropBlue , FullChannel);
     [SerializeField] private Color player1Colour = new Color32(Player1Red , Player1Green , Player1Blue , FullChannel);
     [SerializeField] private Color player1TextColour = new Color32(Player1TextRed , Player1TextGreen , Player1TextBlue , FullChannel);
     [SerializeField] private Color player2Colour = new Color32(Player2Red , Player2Green , Player2Blue , FullChannel);
     [SerializeField] private Color player2TextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
+    [SerializeField] private Color player3Colour = new Color32(Player3Red , Player3Green , Player3Blue , FullChannel);
+    [SerializeField] private Color player3TextColour = new Color32(DarkTextChannel , DarkTextChannel , DarkTextChannel , FullChannel);
+    [SerializeField] private Color player4Colour = new Color32(Player4Red , Player4Green , Player4Blue , FullChannel);
+    [SerializeField] private Color player4TextColour = new Color32(DarkTextChannel , DarkTextChannel , DarkTextChannel , FullChannel);
 
     [Header("Hover Preview")]
     [SerializeField , Range(MinAlpha , MaxAlpha)] private float hoverBackgroundAlpha = DefaultHoverBackgroundAlpha;
@@ -93,6 +104,7 @@ namespace Runtime.Presentation
     public string DisplayedNextTileText => _nextTilePreviewLabel != null ? _nextTilePreviewLabel.text : string.Empty;
     public float HoverBackgroundAlpha => hoverBackgroundAlpha;
     public float HoverTextAlpha => hoverTextAlpha;
+    public Color HoleCellColour => holeCellColour;
 
     private void Awake()
     {
@@ -159,6 +171,8 @@ namespace Runtime.Presentation
 
     public void SubmitCellSelection(byte cellIndex)
     {
+      if(_hasRenderedInitialState && cellIndex < ProximityGameState.TotalCells && _lastRenderedState.Owners[cellIndex] == ProximityGameState.HoleOwner) { return; }
+
       if(cellSelectedEvent != null) { cellSelectedEvent.Raise(cellIndex); }
     }
 
@@ -304,15 +318,25 @@ namespace Runtime.Presentation
 
     private void ApplyCellVisual(ProximityCellElement cell , byte owner , byte value)
     {
-      if(owner == ProximityGameState.Player1Id) { cell.SetVisual(value , player1Colour , player1TextColour); }
-      else if(owner == ProximityGameState.Player2Id) { cell.SetVisual(value , player2Colour , player2TextColour); }
-      else { cell.SetVisual(ProximityGameState.EmptyOwner , emptyCellColour , emptyTextColour); }
+      if(owner == ProximityGameState.HoleOwner)
+      {
+        cell.SetVisual(ProximityGameState.EmptyOwner , holeCellColour , holeCellColour);
+        return;
+      }
+
+      if(owner == ProximityGameState.EmptyOwner)
+      {
+        cell.SetVisual(ProximityGameState.EmptyOwner , emptyCellColour , emptyTextColour);
+        return;
+      }
+
+      GetPlayerPalette(owner , out Color background , out Color text);
+      cell.SetVisual(value , background , text);
     }
 
     private void ApplyHoverPreview(ProximityCellElement cell , byte activePlayerId , byte nextTileValue)
     {
-      Color baseBackground = activePlayerId == ProximityGameState.Player2Id ? player2Colour : player1Colour;
-      Color baseText = activePlayerId == ProximityGameState.Player2Id ? player2TextColour : player1TextColour;
+      GetPlayerPalette(activePlayerId , out Color baseBackground , out Color baseText);
       Color previewBackground = new(baseBackground.r , baseBackground.g , baseBackground.b , hoverBackgroundAlpha);
       Color previewText = new(baseText.r , baseText.g , baseText.b , hoverTextAlpha);
 
@@ -323,12 +347,34 @@ namespace Runtime.Presentation
     {
       if(_nextTilePreviewLabel == null) { return; }
 
-      Color backgroundColour = activePlayerId == ProximityGameState.Player2Id ? player2Colour : player1Colour;
-      Color textColour = activePlayerId == ProximityGameState.Player2Id ? player2TextColour : player1TextColour;
+      GetPlayerPalette(activePlayerId , out Color backgroundColour , out Color textColour);
 
       _nextTilePreviewLabel.style.backgroundColor = new StyleColor(backgroundColour);
       _nextTilePreviewLabel.style.color = new StyleColor(textColour);
       _nextTilePreviewLabel.text = TileValueTextCache.GetLabel(nextTileValue);
+    }
+
+    private void GetPlayerPalette(byte playerId , out Color backgroundColour , out Color textColour)
+    {
+      switch(playerId)
+      {
+        case ProximityGameState.Player2Id :
+          backgroundColour = player2Colour;
+          textColour = player2TextColour;
+          return;
+        case ProximityGameState.Player3Id :
+          backgroundColour = player3Colour;
+          textColour = player3TextColour;
+          return;
+        case ProximityGameState.Player4Id :
+          backgroundColour = player4Colour;
+          textColour = player4TextColour;
+          return;
+        default :
+          backgroundColour = player1Colour;
+          textColour = player1TextColour;
+          return;
+      }
     }
 
     private void ReleaseCells()

@@ -25,10 +25,15 @@ namespace Runtime.State
         hash = MixByte(hash , state.TileBudget);
         hash = MixByte(hash , state.TilesDealt);
         hash = MixByte(hash , state.TilesPlaced);
+        hash = MixByte(hash , state.HoleCount);
+        hash = MixByte(hash , (byte)state.RuleFlags);
+        hash = MixByte(hash , state.TilesPerPlayer);
         hash = MixUInt(hash , state.TileDealer.State);
+        hash = MixUInt(hash , state.TurnPrng.State);
 
         for(int playerIndex = StartIndex ; playerIndex < ProximityGameState.MaxPlayerCount ; playerIndex++)
         {
+          hash = MixByte(hash , state.PlayerDeckCursors[playerIndex]);
           hash = MixUShort(hash , state.Scores[playerIndex]);
           hash = MixUShort(hash , state.BuffUps[playerIndex]);
           hash = MixUShort(hash , state.Captures[playerIndex]);
@@ -39,6 +44,7 @@ namespace Runtime.State
         {
           hash = MixByte(hash , state.Owners[cellIndex]);
           hash = MixByte(hash , state.Values[cellIndex]);
+          hash = MixByte(hash , state.PlayerDecks[cellIndex]);
         }
 
         return hash;
