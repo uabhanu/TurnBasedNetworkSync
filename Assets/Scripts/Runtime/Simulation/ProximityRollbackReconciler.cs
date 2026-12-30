@@ -8,6 +8,7 @@ namespace Runtime.Simulation
     private const uint InitialRollbackCount = 0u;
     private const uint InitialTick = 0u;
     private const uint RollbackIncrement = 1u;
+    private const uint TurnPrngSalt = 0x9E3779B9u;
 
     private readonly ProximityCommandLog _commandLog;
     private readonly ProximitySnapshotBuffer _snapshotBuffer;
@@ -33,12 +34,20 @@ namespace Runtime.Simulation
       _commandLog = new(commandLogCapacity);
     }
 
-    public void Initialise(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget)
+    public void Initialise(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget , MatchRulesConfig rules = default)
     {
       byte clampedPlayerCount = ProximityGameState.ClampPlayerCount(playerCount);
-      byte normalisedTileBudget = tileBudget == ProximityGameState.UnlimitedTileBudget ? ProximityGameState.UnlimitedTileBudget : ProximityTileDealer.ResolveDeckCapacity(tileBudget);
+      MatchRulesConfig sanitisedRules = rules.Sanitised();
 
-      ProximityGameState initialState = new() { SimulationTick = InitialTick , PlayerCount = clampedPlayerCount , ActivePlayerId = ProximityGameState.Player1Id , MatchPhase = MatchPhase.Playing , TileBudget = normalisedTileBudget , TileDealer = new(seed) };
+      ProximityGameState initialState = new() { SimulationTick = InitialTick , PlayerCount = clampedPlayerCount , ActivePlayerId = ProximityGameState.Player1Id , MatchPhase = MatchPhase.Playing , RuleFlags = sanitisedRules.RuleFlags , TileDealer = new(seed) , TurnPrng = new(seed ^ TurnPrngSalt) };
+
+      ProximityTileDealer.CarveBoardHoles(ref initialState , seed , sanitisedRules);
+
+      byte normalisedTileBudget = tileBudget == ProximityGameState.UnlimitedTileBudget ? ProximityGameState.UnlimitedTileBudget : ProximityTileDealer.ResolveDeckCapacity(tileBudget , initialState.PlayableCellCount);
+      initialState.TileBudget = normalisedTileBudget;
+
+      ProximityTileDealer.InitialiseBalancedDecks(ref initialState);
+      initialState.SelectInitialActivePlayer();
       ProximityTileDealer.TryDealNextTile(ref initialState , out _);
 
       Initialise(in initialState);

@@ -6,6 +6,8 @@ namespace Runtime.State
   [StructLayout(LayoutKind.Sequential , Pack = 1)]
   public struct ProximityGameState : IEquatable<ProximityGameState>
   {
+    private const int CountStep = 1;
+    private const int InitialCount = 0;
     private const byte InitialOccupiedCellCount = 0;
     private const ushort InitialStatValue = 0;
     private const int InvalidPlayerIndex = -1;
@@ -18,6 +20,7 @@ namespace Runtime.State
     private const ushort StatIncrement = 1;
     private const byte TilesDealtIncrement = 1;
     private const byte TilesPlacedIncrement = 1;
+    private const byte ZeroCells = 0;
     private const byte ZeroRemainingTiles = 0;
 
     public const int Columns = 12;
@@ -26,6 +29,7 @@ namespace Runtime.State
 
     public const byte DefaultPlayerCount = MinPlayerCount;
     public const byte EmptyOwner = 0;
+    public const byte HoleOwner = byte.MaxValue;
     public const byte MaxPlayerCount = 4;
     public const byte MinPlayerCount = 2;
     public const byte Player1Id = 1;
@@ -49,10 +53,16 @@ namespace Runtime.State
     public byte TileBudget;
     public byte TilesDealt;
     public byte TilesPlaced;
+    public byte HoleCount;
+    public MatchRuleFlags RuleFlags;
+    public byte TilesPerPlayer;
     public XorShift32 TileDealer;
+    public XorShift32 TurnPrng;
+    public ByteBuffer4 PlayerDeckCursors;
 
     public ByteBuffer96 Owners;
     public ByteBuffer96 Values;
+    public ByteBuffer96 PlayerDecks;
 
     public UShortBuffer4 Scores;
     public UShortBuffer4 BuffUps;
@@ -60,11 +70,33 @@ namespace Runtime.State
     public UShortBuffer4 Losses;
 
     public readonly byte EffectivePlayerCount => ClampPlayerCount(PlayerCount);
-    public readonly byte EffectiveDeckCapacity => TileBudget == UnlimitedTileBudget || TileBudget > TotalCells ? (byte)TotalCells : TileBudget;
+    public readonly bool HasBalancedDecks => TilesPerPlayer > ZeroRemainingTiles;
+    public readonly bool IsRandomTurnsEnabled => (RuleFlags & MatchRuleFlags.RandomTurns) != MatchRuleFlags.None;
+    public readonly bool IsHolesEnabled => (RuleFlags & MatchRuleFlags.HolesEnabled) != MatchRuleFlags.None;
+    public readonly byte PlayableCellCount => HoleCount >= TotalCells ? ZeroCells : (byte)(TotalCells - HoleCount);
+
+    public readonly byte EffectiveDeckCapacity
+    {
+      get
+      {
+        byte playableCells = PlayableCellCount;
+        if(TileBudget > UnlimitedTileBudget) { return TileBudget > playableCells ? playableCells : TileBudget; }
+
+        if(HasBalancedDecks)
+        {
+          int balancedTotal = TilesPerPlayer * EffectivePlayerCount;
+          return balancedTotal > playableCells ? playableCells : (byte)balancedTotal;
+        }
+
+        return playableCells;
+      }
+    }
+
     public readonly byte RemainingDeckTiles => TilesDealt >= EffectiveDeckCapacity ? ZeroRemainingTiles : (byte)(EffectiveDeckCapacity - TilesDealt);
-    public readonly bool IsBoardFull => OccupiedCellCount >= TotalCells;
+    public readonly bool IsBoardFull => OccupiedCellCount >= PlayableCellCount;
     public readonly bool IsDeckExhausted => TilesDealt >= EffectiveDeckCapacity;
     public readonly bool IsTileBudgetExhausted => TileBudget > UnlimitedTileBudget && TilesPlaced >= EffectiveDeckCapacity;
+    public readonly bool AreAllPlayerDecksDepleted => HasBalancedDecks && TilesPlaced >= EffectiveDeckCapacity;
 
     public ushort ScoreP1{readonly get => Scores[Player1Index]; set => Scores[Player1Index] = value;}
     public ushort ScoreP2{readonly get => Scores[Player2Index]; set => Scores[Player2Index] = value;}
@@ -86,6 +118,24 @@ namespace Runtime.State
 
     public readonly bool IsValidPlayerId(byte playerId) => playerId >= Player1Id && playerId <= EffectivePlayerCount;
 
+    public readonly bool IsCellHole(byte cellIndex) => cellIndex < TotalCells && Owners[cellIndex] == HoleOwner;
+
+    public readonly byte GetRemainingPlayerTiles(byte playerId)
+    {
+      if(!HasBalancedDecks || !TryGetPlayerIndex(playerId , out int playerIndex)) { return ZeroRemainingTiles; }
+
+      byte cursor = PlayerDeckCursors[playerIndex];
+      return cursor >= TilesPerPlayer ? ZeroRemainingTiles : (byte)(TilesPerPlayer - cursor);
+    }
+
+    public readonly byte GetPlayerDeckTile(byte playerId , int cardIndex)
+    {
+      if(!HasBalancedDecks || !TryGetPlayerIndex(playerId , out int playerIndex) || cardIndex < StartCellIndex || cardIndex >= TilesPerPlayer) { return NoTileValue; }
+
+      int deckOffset = (playerIndex * TilesPerPlayer) + cardIndex;
+      return deckOffset < TotalCells ? PlayerDecks[deckOffset] : NoTileValue;
+    }
+
     public readonly ushort GetScore(byte playerId) => TryGetPlayerIndex(playerId , out int index) ? Scores[index] : InitialStatValue;
 
     public readonly ushort GetBuffUps(byte playerId) => TryGetPlayerIndex(playerId , out int index) ? BuffUps[index] : InitialStatValue;
@@ -103,6 +153,31 @@ namespace Runtime.State
         return false;
       }
 
+      if(HasBalancedDecks)
+      {
+        if(!TryGetPlayerIndex(ActivePlayerId , out int playerIndex))
+        {
+          NextTileValue = NoTileValue;
+          dealtTile = NoTileValue;
+          return false;
+        }
+
+        byte cursor = PlayerDeckCursors[playerIndex];
+        if(cursor >= TilesPerPlayer)
+        {
+          NextTileValue = NoTileValue;
+          dealtTile = NoTileValue;
+          return false;
+        }
+
+        int deckOffset = (playerIndex * TilesPerPlayer) + cursor;
+        dealtTile = PlayerDecks[deckOffset];
+        PlayerDeckCursors[playerIndex] = (byte)(cursor + TilesDealtIncrement);
+        NextTileValue = dealtTile;
+        TilesDealt += TilesDealtIncrement;
+        return true;
+      }
+
       dealtTile = TileDealer.NextTileValue();
       NextTileValue = dealtTile;
       TilesDealt += TilesDealtIncrement;
@@ -111,10 +186,44 @@ namespace Runtime.State
 
     public void DrawNextTile() { TryDrawNextTile(out _); }
 
+    public void SelectInitialActivePlayer()
+    {
+      if(IsRandomTurnsEnabled)
+      {
+        SelectRandomEligiblePlayer();
+        return;
+      }
+
+      ActivePlayerId = Player1Id;
+    }
+
     public void AdvanceActivePlayer()
     {
       byte effectiveCount = EffectivePlayerCount;
-      ActivePlayerId = ActivePlayerId >= effectiveCount || ActivePlayerId < Player1Id ? Player1Id : (byte)(ActivePlayerId + PlayerIdIncrement);
+
+      if(IsRandomTurnsEnabled)
+      {
+        if(SelectRandomEligiblePlayer()) { return; }
+      }
+
+      byte candidate = ActivePlayerId >= effectiveCount || ActivePlayerId < Player1Id ? Player1Id : (byte)(ActivePlayerId + PlayerIdIncrement);
+      if(!HasBalancedDecks)
+      {
+        ActivePlayerId = candidate;
+        return;
+      }
+
+      for(byte offset = ZeroCells ; offset < effectiveCount ; offset += PlayerIdIncrement)
+      {
+        byte nextId = (byte)((((candidate - PlayerIdIndexOffset) + offset) % effectiveCount) + PlayerIdIndexOffset);
+        if(GetRemainingPlayerTiles(nextId) > ZeroRemainingTiles)
+        {
+          ActivePlayerId = nextId;
+          return;
+        }
+      }
+
+      ActivePlayerId = candidate;
     }
 
     public void RecordTilePlaced() { TilesPlaced += TilesPlacedIncrement; }
@@ -156,7 +265,7 @@ namespace Runtime.State
 
     public readonly ulong ComputeStateHash() => ProximityStateHasher.ComputeHash(in this);
 
-    public readonly bool Equals(ProximityGameState other) { return SimulationTick == other.SimulationTick && PlayerCount == other.PlayerCount && ActivePlayerId == other.ActivePlayerId && NextTileValue == other.NextTileValue && MatchPhase == other.MatchPhase && OccupiedCellCount == other.OccupiedCellCount && TileBudget == other.TileBudget && TilesDealt == other.TilesDealt && TilesPlaced == other.TilesPlaced && TileDealer.Equals(other.TileDealer) && Scores.Equals(other.Scores) && BuffUps.Equals(other.BuffUps) && Captures.Equals(other.Captures) && Losses.Equals(other.Losses) && Owners.Equals(other.Owners) && Values.Equals(other.Values); }
+    public readonly bool Equals(ProximityGameState other) { return SimulationTick == other.SimulationTick && PlayerCount == other.PlayerCount && ActivePlayerId == other.ActivePlayerId && NextTileValue == other.NextTileValue && MatchPhase == other.MatchPhase && OccupiedCellCount == other.OccupiedCellCount && TileBudget == other.TileBudget && TilesDealt == other.TilesDealt && TilesPlaced == other.TilesPlaced && HoleCount == other.HoleCount && RuleFlags == other.RuleFlags && TilesPerPlayer == other.TilesPerPlayer && TileDealer.Equals(other.TileDealer) && TurnPrng.Equals(other.TurnPrng) && PlayerDeckCursors.Equals(other.PlayerDeckCursors) && Scores.Equals(other.Scores) && BuffUps.Equals(other.BuffUps) && Captures.Equals(other.Captures) && Losses.Equals(other.Losses) && Owners.Equals(other.Owners) && Values.Equals(other.Values) && PlayerDecks.Equals(other.PlayerDecks); }
 
     public readonly override bool Equals(object obj) => obj is ProximityGameState other && Equals(other);
 
@@ -172,19 +281,47 @@ namespace Runtime.State
       hash.Add(TileBudget);
       hash.Add(TilesDealt);
       hash.Add(TilesPlaced);
+      hash.Add(HoleCount);
+      hash.Add(RuleFlags);
+      hash.Add(TilesPerPlayer);
       hash.Add(TileDealer);
+      hash.Add(TurnPrng);
+      hash.Add(PlayerDeckCursors);
       hash.Add(Scores);
       hash.Add(BuffUps);
       hash.Add(Captures);
       hash.Add(Losses);
       hash.Add(Owners);
       hash.Add(Values);
+      hash.Add(PlayerDecks);
       return hash.ToHashCode();
     }
 
     public static bool operator ==(ProximityGameState left , ProximityGameState right) => left.Equals(right);
 
     public static bool operator !=(ProximityGameState left , ProximityGameState right) => !left.Equals(right);
+
+    private bool SelectRandomEligiblePlayer()
+    {
+      byte effectiveCount = EffectivePlayerCount;
+      Span<byte> eligiblePlayers = stackalloc byte[MaxPlayerCount];
+      int eligibleCount = InitialCount;
+
+      for(byte playerId = Player1Id ; playerId <= effectiveCount ; playerId += PlayerIdIncrement)
+      {
+        if(!HasBalancedDecks || GetRemainingPlayerTiles(playerId) > ZeroRemainingTiles)
+        {
+          eligiblePlayers[eligibleCount] = playerId;
+          eligibleCount += CountStep;
+        }
+      }
+
+      if(eligibleCount == InitialCount) { return false; }
+
+      int chosenIndex = (int)(TurnPrng.NextUint() % (uint)eligibleCount);
+      ActivePlayerId = eligiblePlayers[chosenIndex];
+      return true;
+    }
 
     private readonly bool TryGetPlayerIndex(byte playerId , out int index)
     {

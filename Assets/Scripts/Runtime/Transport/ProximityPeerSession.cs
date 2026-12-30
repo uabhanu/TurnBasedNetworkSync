@@ -59,17 +59,18 @@ namespace Runtime.Transport
       _nextLocalCommandId = InitialCommandId;
     }
 
-    public void StartOfflineMatch(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget)
+    public void StartOfflineMatch(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget , MatchRulesConfig rules = default)
     {
       ResetSessionState(isHost : true , localPlayerId : ProximityGameState.Player1Id);
-      _reconciler.Initialise(seed , playerCount , tileBudget);
+      _reconciler.Initialise(seed , playerCount , tileBudget , rules);
     }
 
-    public bool StartHostMatch(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget)
+    public bool StartHostMatch(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget , MatchRulesConfig rules = default)
     {
       byte clampedPlayerCount = ProximityGameState.ClampPlayerCount(playerCount);
+      MatchRulesConfig sanitisedRules = rules.Sanitised();
       ResetSessionState(isHost : true , localPlayerId : _hostPeerId);
-      _reconciler.Initialise(seed , clampedPlayerCount , tileBudget);
+      _reconciler.Initialise(seed , clampedPlayerCount , tileBudget , sanitisedRules);
 
       if(!IsOnline) { return true; }
 
@@ -80,7 +81,7 @@ namespace Runtime.Transport
       {
         if(peerId == _localPlayerId) { continue; }
 
-        MatchHandshakePacket handshake = new() { MatchSeed = seed , PlayerCount = clampedPlayerCount , AssignedPlayerId = peerId , TileBudget = normalisedBudget , HostPlayerId = _hostPeerId };
+        MatchHandshakePacket handshake = new() { MatchSeed = seed , PlayerCount = clampedPlayerCount , AssignedPlayerId = peerId , TileBudget = normalisedBudget , HostPlayerId = _hostPeerId , RuleFlags = sanitisedRules.RuleFlags , MinHoleCount = sanitisedRules.MinHoleCount , MaxHoleCount = sanitisedRules.MaxHoleCount };
 
         if(!ProximityPacketCodec.TryEncodeMatchHandshake(in handshake , _sendBuffer , out int bytesWritten))
         {
@@ -210,8 +211,9 @@ namespace Runtime.Transport
       byte clampedPlayerCount = ProximityGameState.ClampPlayerCount(packet.PlayerCount);
       if(packet.AssignedPlayerId < ProximityGameState.Player1Id || packet.AssignedPlayerId > clampedPlayerCount) { return; }
 
+      MatchRulesConfig rules = MatchRulesConfig.FromHandshake(packet.RuleFlags , packet.MinHoleCount , packet.MaxHoleCount);
       ResetSessionState(isHost : false , localPlayerId : packet.AssignedPlayerId);
-      _reconciler.Initialise(packet.MatchSeed , clampedPlayerCount , packet.TileBudget);
+      _reconciler.Initialise(packet.MatchSeed , clampedPlayerCount , packet.TileBudget , rules);
     }
 
     private void HandleCommand(byte senderPeerId , ReadOnlySpan<byte> frame)
