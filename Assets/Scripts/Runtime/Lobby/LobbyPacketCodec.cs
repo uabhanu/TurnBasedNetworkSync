@@ -19,8 +19,8 @@ namespace Runtime.Lobby
     private const int HostPeerOffset = 3;
     private const int JoinProtocolVersionOffset = 3;
     private const int JoinRequestedPlayerCountOffset = 2;
-    private const byte MaxErrorCodeValue = (byte)LobbyErrorCode.PlayersNotReady;
-    private const byte MaxMessageTypeValue = (byte)LobbyMessageType.RoomError;
+    private const byte MaxErrorCodeValue = (byte)LobbyErrorCode.SeatUnavailable;
+    private const byte MaxMessageTypeValue = (byte)LobbyMessageType.RejoinAck;
     private const byte MaxPhaseValue = (byte)LobbyRoomPhase.Closed;
     private const int MaxPlayerCountOffset = 4;
     private const byte MaxReadyByteValue = 1;
@@ -30,6 +30,12 @@ namespace Runtime.Lobby
     private const int PhaseOffset = 7;
     private const int ReadyByteOffset = 2;
     private const int ReadyMaskOffset = 6;
+    private const int RejoinAckAssignedPeerOffset = 2;
+    private const int RejoinAckHostPeerOffset = 3;
+    private const int RejoinAckMaxPlayerCountOffset = 4;
+    private const int RejoinAckPhaseOffset = 5;
+    private const int RejoinProtocolVersionOffset = 3;
+    private const int RejoinSeatIdOffset = 2;
     private const int SenderChannelOffset = 0;
     private const byte TrueByte = 1;
     private const byte UnassignedPeerId = 0;
@@ -42,6 +48,8 @@ namespace Runtime.Lobby
     public const int JoinRoomFrameSize = 4;
     public const int MatchHandshakeFrameSize = 10;
     public const int MaxControlFrameSize = 16;
+    public const int RejoinAckFrameSize = 6;
+    public const int RejoinSeatFrameSize = 4;
     public const int RoomErrorFrameSize = 3;
     public const int SeatRosterFrameSize = 8;
     public const int SetReadyFrameSize = 3;
@@ -207,6 +215,69 @@ namespace Runtime.Lobby
       return true;
     }
 
+    public static bool TryEncodeRejoinSeat(byte seatId , byte protocolVersion , Span<byte> destination , out int bytesWritten)
+    {
+      bytesWritten = ZeroBytes;
+
+      if(destination.Length < RejoinSeatFrameSize || seatId < ProximityGameState.Player1Id || seatId > ProximityGameState.MaxPlayerCount || protocolVersion == ZeroProtocolVersion) { return false; }
+
+      destination[SenderChannelOffset] = ControlChannelSenderId;
+      destination[MessageTypeOffset] = (byte)LobbyMessageType.RejoinSeat;
+      destination[RejoinSeatIdOffset] = seatId;
+      destination[RejoinProtocolVersionOffset] = protocolVersion;
+      bytesWritten = RejoinSeatFrameSize;
+      return true;
+    }
+
+    public static bool TryDecodeRejoinSeat(ReadOnlySpan<byte> source , out byte seatId , out byte protocolVersion)
+    {
+      seatId = UnassignedPeerId;
+      protocolVersion = ZeroProtocolVersion;
+
+      if(source.Length < RejoinSeatFrameSize || !TryPeekMessageType(source , out LobbyMessageType messageType) || messageType != LobbyMessageType.RejoinSeat) { return false; }
+
+      byte rawSeat = source[RejoinSeatIdOffset];
+      byte rawProtocol = source[RejoinProtocolVersionOffset];
+      if(rawSeat < ProximityGameState.Player1Id || rawSeat > ProximityGameState.MaxPlayerCount || rawProtocol == ZeroProtocolVersion) { return false; }
+
+      seatId = rawSeat;
+      protocolVersion = rawProtocol;
+      return true;
+    }
+
+    public static bool TryEncodeRejoinAck(in RoomRejoinAck ack , Span<byte> destination , out int bytesWritten)
+    {
+      bytesWritten = ZeroBytes;
+
+      if(destination.Length < RejoinAckFrameSize || !IsValidRejoinAck(in ack)) { return false; }
+
+      destination[SenderChannelOffset] = ControlChannelSenderId;
+      destination[MessageTypeOffset] = (byte)LobbyMessageType.RejoinAck;
+      destination[RejoinAckAssignedPeerOffset] = ack.AssignedPeerId;
+      destination[RejoinAckHostPeerOffset] = ack.HostPeerId;
+      destination[RejoinAckMaxPlayerCountOffset] = ack.MaxPlayerCount;
+      destination[RejoinAckPhaseOffset] = (byte)ack.Phase;
+      bytesWritten = RejoinAckFrameSize;
+      return true;
+    }
+
+    public static bool TryDecodeRejoinAck(ReadOnlySpan<byte> source , out RoomRejoinAck ack)
+    {
+      ack = default;
+
+      if(source.Length < RejoinAckFrameSize || !TryPeekMessageType(source , out LobbyMessageType messageType) || messageType != LobbyMessageType.RejoinAck) { return false; }
+
+      byte rawPhase = source[RejoinAckPhaseOffset];
+      if(rawPhase > MaxPhaseValue) { return false; }
+
+      RoomRejoinAck candidate = new() { AssignedPeerId = source[RejoinAckAssignedPeerOffset] , HostPeerId = source[RejoinAckHostPeerOffset] , MaxPlayerCount = source[RejoinAckMaxPlayerCountOffset] , Phase = (LobbyRoomPhase)rawPhase };
+
+      if(!IsValidRejoinAck(in candidate)) { return false; }
+
+      ack = candidate;
+      return true;
+    }
+
     private static bool IsValidRoster(in RoomSeatRoster roster)
     {
       bool validAssigned = roster.AssignedPeerId >= ProximityGameState.Player1Id && roster.AssignedPeerId <= ProximityGameState.MaxPlayerCount;
@@ -223,6 +294,14 @@ namespace Runtime.Lobby
       bool validHost = packet.HostPlayerId >= ProximityGameState.Player1Id && packet.HostPlayerId <= ProximityGameState.MaxPlayerCount;
       bool validBudget = packet.TileBudget > ZeroTileBudget;
       return validPlayers && validAssigned && validHost && validBudget;
+    }
+
+    private static bool IsValidRejoinAck(in RoomRejoinAck ack)
+    {
+      bool validAssigned = ack.AssignedPeerId >= ProximityGameState.Player1Id && ack.AssignedPeerId <= ProximityGameState.MaxPlayerCount;
+      bool validHost = ack.HostPeerId >= ProximityGameState.Player1Id && ack.HostPeerId <= ProximityGameState.MaxPlayerCount;
+      bool validCapacity = ack.MaxPlayerCount >= ProximityGameState.MinPlayerCount && ack.MaxPlayerCount <= ProximityGameState.MaxPlayerCount;
+      return validAssigned && validHost && validCapacity;
     }
   }
 }

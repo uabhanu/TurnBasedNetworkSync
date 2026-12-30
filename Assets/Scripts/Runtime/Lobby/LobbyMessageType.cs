@@ -7,6 +7,8 @@ namespace Runtime.Lobby
     SeatRoster = 2 ,
     SetReady = 3 ,
     MatchHandshake = 4 ,
-    RoomError = 5
+    RoomError = 5 ,
+    RejoinSeat = 6 ,
+    RejoinAck = 7
   }
 }

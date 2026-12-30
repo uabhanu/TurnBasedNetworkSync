@@ -11,6 +11,8 @@ const MSG_SEAT_ROSTER = 2;
 const MSG_SET_READY = 3;
 const MSG_MATCH_HANDSHAKE = 4;
 const MSG_ROOM_ERROR = 5;
+const MSG_REJOIN_SEAT = 6;
+const MSG_REJOIN_ACK = 7;
 
 const PHASE_WAITING = 2;
 const PHASE_IN_MATCH = 4;
@@ -20,13 +22,16 @@ const ERR_MATCH_ALREADY_STARTED = 2;
 const ERR_PROTOCOL_MISMATCH = 4;
 const ERR_NOT_HOST = 5;
 const ERR_INSUFFICIENT_PLAYERS = 6;
+const ERR_SEAT_UNAVAILABLE = 8;
 
 const JOIN_FRAME_SIZE = 4;
+const REJOIN_SEAT_FRAME_SIZE = 4;
 const SET_READY_FRAME_SIZE = 3;
 const HANDSHAKE_FRAME_SIZE = 10;
 const HANDSHAKE_ASSIGNED_PEER_OFFSET = 7;
 const RELAY_HEADER_SIZE = 3;
 const BROADCAST_TARGET_ID = 0;
+const EMPTY_MATCH_GRACE_MS = 300000;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -86,6 +91,13 @@ export class ProximityRoomDurableObject extends DurableObject {
     server.serializeAttachment({ seatId: 0, ready: false });
 
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async alarm() {
+    const seated = this.getSeatSockets();
+    if (seated.size === 0) {
+      await this.ctx.storage.delete("meta");
+    }
   }
 
   async webSocketMessage(ws, message) {
@@ -226,8 +238,53 @@ export class ProximityRoomDurableObject extends DurableObject {
       }
 
       ws.serializeAttachment({ seatId: assignedSeat, ready: false });
+      await this.ctx.storage.deleteAlarm();
       await this.saveRoomMeta(meta);
       this.broadcastRoster(meta);
+      return;
+    }
+
+    if (msgType === MSG_REJOIN_SEAT) {
+      if (bytes.length < REJOIN_SEAT_FRAME_SIZE) {
+        return;
+      }
+
+      const requestedSeat = bytes[2];
+      const protocolVersion = bytes[3];
+
+      if (protocolVersion !== PROTOCOL_VERSION) {
+        this.sendError(ws, ERR_PROTOCOL_MISMATCH);
+        return;
+      }
+
+      if (
+        meta.phase !== PHASE_IN_MATCH ||
+        requestedSeat < 1 ||
+        requestedSeat > meta.maxPlayers
+      ) {
+        this.sendError(ws, ERR_SEAT_UNAVAILABLE);
+        return;
+      }
+
+      const seated = this.getSeatSockets();
+      const existing = seated.get(requestedSeat);
+      if (existing && existing.sock !== ws) {
+        this.sendError(ws, ERR_SEAT_UNAVAILABLE);
+        return;
+      }
+
+      ws.serializeAttachment({ seatId: requestedSeat, ready: true });
+      await this.ctx.storage.deleteAlarm();
+      ws.send(
+        new Uint8Array([
+          CONTROL_SENDER_ID,
+          MSG_REJOIN_ACK,
+          requestedSeat,
+          meta.hostPeerId,
+          meta.maxPlayers,
+          meta.phase
+        ])
+      );
       return;
     }
 
@@ -314,7 +371,11 @@ export class ProximityRoomDurableObject extends DurableObject {
     const seated = this.getSeatSockets();
 
     if (seated.size === 0) {
-      await this.ctx.storage.delete("meta");
+      if (meta.phase === PHASE_IN_MATCH) {
+        await this.ctx.storage.setAlarm(Date.now() + EMPTY_MATCH_GRACE_MS);
+      } else {
+        await this.ctx.storage.delete("meta");
+      }
       return;
     }
 

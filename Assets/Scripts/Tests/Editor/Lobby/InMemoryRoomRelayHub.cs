@@ -14,10 +14,10 @@ namespace Tests.Editor.Lobby
     private const int NextCharOffset = 1;
     private const byte PeerIdIndexOffset = 1;
     private const string RoomPathSegment = "/room/";
-    private const string SecureWebSocketScheme = "wss";
+    private const string SecureWebSocketPrefix = "wss://";
     private const int StartIndex = 0;
     private const byte UnassignedSeatId = 0;
-    private const string WebSocketScheme = "ws";
+    private const string WebSocketPrefix = "ws://";
     private const int ZeroCount = 0;
     private const byte ZeroMask = 0;
     private const int ZeroOffset = 0;
@@ -42,16 +42,16 @@ namespace Tests.Editor.Lobby
     {
       roomSlotIndex = InvalidIndex;
 
-      if(string.IsNullOrWhiteSpace(uri) || !Uri.TryCreate(uri , UriKind.Absolute , out Uri parsedUri)) { return false; }
+      if(string.IsNullOrWhiteSpace(uri)) { return false; }
 
-      bool validScheme = string.Equals(parsedUri.Scheme , WebSocketScheme , StringComparison.OrdinalIgnoreCase) || string.Equals(parsedUri.Scheme , SecureWebSocketScheme , StringComparison.OrdinalIgnoreCase);
+      ReadOnlySpan<char> uriSpan = uri.AsSpan();
+      bool validScheme = uriSpan.StartsWith(WebSocketPrefix.AsSpan() , StringComparison.OrdinalIgnoreCase) || uriSpan.StartsWith(SecureWebSocketPrefix.AsSpan() , StringComparison.OrdinalIgnoreCase);
       if(!validScheme) { return false; }
 
-      string path = parsedUri.AbsolutePath;
-      int markerIndex = path.IndexOf(RoomPathSegment , StringComparison.OrdinalIgnoreCase);
+      int markerIndex = uriSpan.IndexOf(RoomPathSegment.AsSpan() , StringComparison.OrdinalIgnoreCase);
       if(markerIndex == InvalidIndex) { return false; }
 
-      ReadOnlySpan<char> rawCode = path.AsSpan(markerIndex + RoomPathSegment.Length);
+      ReadOnlySpan<char> rawCode = uriSpan.Slice(markerIndex + RoomPathSegment.Length);
       Span<char> normalisedCode = stackalloc char[RoomCodeUtility.RoomCodeLength];
       if(!RoomCodeUtility.TryNormalise(rawCode , normalisedCode)) { return false; }
 
@@ -87,12 +87,13 @@ namespace Tests.Editor.Lobby
         }
       }
 
-      if(departedSeat >= ProximityGameState.Player1Id && departedSeat <= ProximityGameState.MaxPlayerCount) { room.Seats[departedSeat - PeerIdIndexOffset] = null; }
+      if(departedSeat >= ProximityGameState.Player1Id && departedSeat <= ProximityGameState.MaxPlayerCount && room.Seats[departedSeat - PeerIdIndexOffset] == client) { room.Seats[departedSeat - PeerIdIndexOffset] = null; }
 
       int remainingSeated = CountSeatedPeers(room);
       if(remainingSeated == ZeroCount)
       {
-        room.Reset();
+        if(room.Phase != LobbyRoomPhase.InMatch) { room.Reset(); }
+
         return;
       }
 
@@ -138,6 +139,8 @@ namespace Tests.Editor.Lobby
       switch(messageType)
       {
         case LobbyMessageType.JoinRoom : return HandleJoinRoom(sender , room , frame);
+
+        case LobbyMessageType.RejoinSeat : return HandleRejoinSeat(sender , room , frame);
 
         case LobbyMessageType.SetReady : return HandleSetReady(sender , room , frame);
 
@@ -202,6 +205,44 @@ namespace Tests.Editor.Lobby
       if(room.HostPeerId == UnassignedSeatId || room.Seats[room.HostPeerId - PeerIdIndexOffset] == null) { room.HostPeerId = assignedSeat; }
 
       BroadcastRoster(room);
+      return true;
+    }
+
+    private bool HandleRejoinSeat(FakeRoomWebSocketClient sender , RoomState room , ReadOnlySpan<byte> frame)
+    {
+      if(!LobbyPacketCodec.TryDecodeRejoinSeat(frame , out byte requestedSeat , out byte protocolVersion))
+      {
+        SendError(sender , LobbyErrorCode.ProtocolMismatch);
+        return true;
+      }
+
+      if(protocolVersion != PacketHeader.CurrentProtocolVersion)
+      {
+        SendError(sender , LobbyErrorCode.ProtocolMismatch);
+        return true;
+      }
+
+      if(room.Phase != LobbyRoomPhase.InMatch || requestedSeat < ProximityGameState.Player1Id || requestedSeat > room.MaxPlayers)
+      {
+        SendError(sender , LobbyErrorCode.SeatUnavailable);
+        return true;
+      }
+
+      FakeRoomWebSocketClient existingOccupant = room.Seats[requestedSeat - PeerIdIndexOffset];
+      if(existingOccupant != null && existingOccupant != sender && existingOccupant.IsConnected)
+      {
+        SendError(sender , LobbyErrorCode.SeatUnavailable);
+        return true;
+      }
+
+      room.Seats[requestedSeat - PeerIdIndexOffset] = sender;
+      sender.AssignedSeatId = requestedSeat;
+      sender.IsReady = true;
+
+      RoomRejoinAck ack = new() { AssignedPeerId = requestedSeat , HostPeerId = room.HostPeerId , MaxPlayerCount = room.MaxPlayers , Phase = room.Phase };
+
+      if(LobbyPacketCodec.TryEncodeRejoinAck(in ack , _controlScratch , out int bytesWritten)) { sender.TryEnqueueInbound(new ReadOnlySpan<byte>(_controlScratch , ZeroOffset , bytesWritten)); }
+
       return true;
     }
 
