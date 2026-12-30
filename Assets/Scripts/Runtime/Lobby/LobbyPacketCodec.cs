@@ -10,6 +10,7 @@ namespace Runtime.Lobby
     private const int AssignedPeerOffset = 2;
     private const int ErrorCodeOffset = 2;
     private const byte FalseByte = 0;
+    private const int HandshakeAiSeatMaskOffset = 13;
     private const int HandshakeAssignedPeerOffset = 7;
     private const int HandshakeHostPeerOffset = 9;
     private const int HandshakeMaxHoleCountOffset = 12;
@@ -49,7 +50,7 @@ namespace Runtime.Lobby
     public const byte ControlChannelSenderId = 0;
     public const int HeaderByteSize = 2;
     public const int JoinRoomFrameSize = 4;
-    public const int MatchHandshakeFrameSize = 13;
+    public const int MatchHandshakeFrameSize = 14;
     public const int MaxControlFrameSize = 16;
     public const int RejoinAckFrameSize = 6;
     public const int RejoinSeatFrameSize = 4;
@@ -177,6 +178,7 @@ namespace Runtime.Lobby
       destination[HandshakeRuleFlagsOffset] = (byte)packet.RuleFlags;
       destination[HandshakeMinHoleCountOffset] = packet.MinHoleCount;
       destination[HandshakeMaxHoleCountOffset] = packet.MaxHoleCount;
+      destination[HandshakeAiSeatMaskOffset] = packet.AiSeatMask;
       bytesWritten = MatchHandshakeFrameSize;
       return true;
     }
@@ -187,7 +189,18 @@ namespace Runtime.Lobby
 
       if(source.Length < MatchHandshakeFrameSize || !TryPeekMessageType(source , out LobbyMessageType messageType) || messageType != LobbyMessageType.MatchHandshake) { return false; }
 
-      MatchHandshakePacket candidate = new() { MatchSeed = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(HandshakeSeedOffset , HandshakeSeedByteSize)) , PlayerCount = source[HandshakePlayerCountOffset] , AssignedPlayerId = source[HandshakeAssignedPeerOffset] , TileBudget = source[HandshakeTileBudgetOffset] , HostPlayerId = source[HandshakeHostPeerOffset] , RuleFlags = (MatchRuleFlags)source[HandshakeRuleFlagsOffset] , MinHoleCount = source[HandshakeMinHoleCountOffset] , MaxHoleCount = source[HandshakeMaxHoleCountOffset] };
+      MatchHandshakePacket candidate = new()
+      {
+        MatchSeed = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(HandshakeSeedOffset , HandshakeSeedByteSize)) ,
+        PlayerCount = source[HandshakePlayerCountOffset] ,
+        AssignedPlayerId = source[HandshakeAssignedPeerOffset] ,
+        TileBudget = source[HandshakeTileBudgetOffset] ,
+        HostPlayerId = source[HandshakeHostPeerOffset] ,
+        RuleFlags = (MatchRuleFlags)source[HandshakeRuleFlagsOffset] ,
+        MinHoleCount = source[HandshakeMinHoleCountOffset] ,
+        MaxHoleCount = source[HandshakeMaxHoleCountOffset] ,
+        AiSeatMask = source[HandshakeAiSeatMaskOffset]
+      };
 
       if(!IsValidHandshake(in candidate)) { return false; }
 
@@ -301,7 +314,8 @@ namespace Runtime.Lobby
       bool validBudget = packet.TileBudget > ZeroTileBudget;
       bool validFlags = ((byte)packet.RuleFlags & ~(byte)MatchRuleFlags.AllValid) == UnassignedPeerId;
       bool validHoles = MatchRulesConfig.IsValidHoleBounds(packet.MinHoleCount , packet.MaxHoleCount);
-      return validPlayers && validAssigned && validHost && validBudget && validFlags && validHoles;
+      bool validAiMask = SeatMaskUtility.IsValidAiMask(packet.AiSeatMask , packet.PlayerCount , packet.HostPlayerId , packet.AssignedPlayerId);
+      return validPlayers && validAssigned && validHost && validBudget && validFlags && validHoles && validAiMask;
     }
 
     private static bool IsValidRejoinAck(in RoomRejoinAck ack)

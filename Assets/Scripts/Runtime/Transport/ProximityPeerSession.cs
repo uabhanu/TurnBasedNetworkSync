@@ -1,5 +1,6 @@
 namespace Runtime.Transport
 {
+  using AI;
   using Commands;
   using Simulation;
   using State;
@@ -15,8 +16,10 @@ namespace Runtime.Transport
     private const uint MinHashDigestIntervalTicks = 1u;
     private const byte PeerIdIncrement = 1;
     private const int ZeroCount = 0;
+    private const ulong ZeroHash = 0UL;
     private const int ZeroOffset = 0;
     private const uint ZeroRemainder = 0u;
+    private const float ZeroSeconds = 0.0f;
     private const uint ZeroTick = 0u;
 
     private readonly uint _hashDigestIntervalTicks;
@@ -26,15 +29,21 @@ namespace Runtime.Transport
     private readonly byte[] _sendBuffer;
     private readonly INetworkTransport _transport;
 
+    private byte _aiSeatMask;
+    private float _aiTurnDelaySeconds;
+    private float _aiTurnElapsedSeconds;
     private bool _awaitingResync;
     private bool _isHost;
     private bool _isMatchActive;
+    private bool _isTrackingAiTurn;
     private uint _lastBroadcastDigestTick;
     private byte _localPlayerId;
     private SessionSyncMetrics _metrics;
     private uint _nextLocalCommandId;
     private uint _nextOutboundSequenceNumber;
+    private ulong _trackedAiStateHash;
 
+    public const float DefaultAiTurnDelaySeconds = 0.65f;
     public const uint DefaultHashDigestIntervalTicks = 1u;
 
     public ProximityRollbackReconciler Reconciler => _reconciler;
@@ -43,33 +52,62 @@ namespace Runtime.Transport
     public SessionSyncMetrics Metrics => _metrics;
     public byte LocalPlayerId => _localPlayerId;
     public byte HostPeerId => _hostPeerId;
+    public byte AiSeatMask => _aiSeatMask;
+    public float AiTurnDelaySeconds => _aiTurnDelaySeconds;
     public bool IsHost => _isHost;
     public bool IsMatchActive => _isMatchActive;
     public bool IsOnline => _transport != null && _transport.IsConnected;
+    public bool IsActivePlayerAi => _isMatchActive && _reconciler.IsInitialised && _reconciler.CurrentState.MatchPhase != MatchPhase.Completed && SeatMaskUtility.IsSeatSet(_aiSeatMask , _reconciler.CurrentState.ActivePlayerId);
 
-    public ProximityPeerSession(ProximityRollbackReconciler reconciler , INetworkTransport transport = null , byte hostPeerId = ProximityGameState.Player1Id , uint hashDigestIntervalTicks = DefaultHashDigestIntervalTicks)
+    public float PendingAiTurnRemainingSeconds
+    {
+      get
+      {
+        if(!_isHost || !IsActivePlayerAi) { return ZeroSeconds; }
+
+        if(!_isTrackingAiTurn || _trackedAiStateHash != _reconciler.CurrentStateHash) { return _aiTurnDelaySeconds; }
+
+        float remaining = _aiTurnDelaySeconds - _aiTurnElapsedSeconds;
+        return remaining > ZeroSeconds ? remaining : ZeroSeconds;
+      }
+    }
+
+    public ProximityPeerSession(ProximityRollbackReconciler reconciler , INetworkTransport transport = null , byte hostPeerId = ProximityGameState.Player1Id , uint hashDigestIntervalTicks = DefaultHashDigestIntervalTicks , float aiTurnDelaySeconds = DefaultAiTurnDelaySeconds)
     {
       _reconciler = reconciler ?? throw new ArgumentNullException(nameof(reconciler));
       _transport = transport;
       _hostPeerId = hostPeerId;
       _hashDigestIntervalTicks = hashDigestIntervalTicks < MinHashDigestIntervalTicks ? MinHashDigestIntervalTicks : hashDigestIntervalTicks;
+      _aiTurnDelaySeconds = SanitiseDelaySeconds(aiTurnDelaySeconds);
       _sendBuffer = new byte[ProximityPacketCodec.MaxPacketSize];
       _receiveBuffer = new byte[ProximityPacketCodec.MaxPacketSize];
       _localPlayerId = transport != null ? transport.LocalPeerId : ProximityGameState.Player1Id;
       _nextLocalCommandId = InitialCommandId;
     }
 
-    public void StartOfflineMatch(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget , MatchRulesConfig rules = default)
+    public bool IsAiSeat(byte playerId) => SeatMaskUtility.IsSeatSet(_aiSeatMask , playerId);
+
+    public void SetAiTurnDelaySeconds(float delaySeconds) => _aiTurnDelaySeconds = SanitiseDelaySeconds(delaySeconds);
+
+    public void StartSinglePlayerMatch(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget , MatchRulesConfig rules = default)
     {
-      ResetSessionState(isHost : true , localPlayerId : ProximityGameState.Player1Id);
-      _reconciler.Initialise(seed , playerCount , tileBudget , rules);
+      byte aiSeatMask = SeatMaskUtility.BuildSinglePlayerAiMask(playerCount , ProximityGameState.Player1Id);
+      StartOfflineMatch(seed , playerCount , tileBudget , rules , aiSeatMask);
     }
 
-    public bool StartHostMatch(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget , MatchRulesConfig rules = default)
+    public void StartOfflineMatch(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget , MatchRulesConfig rules = default , byte aiSeatMask = SeatMaskUtility.EmptyMask)
+    {
+      byte clampedPlayerCount = ProximityGameState.ClampPlayerCount(playerCount);
+      ResetSessionState(isHost : true , localPlayerId : ProximityGameState.Player1Id , aiSeatMask : SeatMaskUtility.SanitiseAiMask(aiSeatMask , clampedPlayerCount , ProximityGameState.Player1Id));
+      _reconciler.Initialise(seed , clampedPlayerCount , tileBudget , rules);
+    }
+
+    public bool StartHostMatch(uint seed , byte playerCount = ProximityGameState.DefaultPlayerCount , byte tileBudget = ProximityGameState.UnlimitedTileBudget , MatchRulesConfig rules = default , byte aiSeatMask = SeatMaskUtility.EmptyMask)
     {
       byte clampedPlayerCount = ProximityGameState.ClampPlayerCount(playerCount);
       MatchRulesConfig sanitisedRules = rules.Sanitised();
-      ResetSessionState(isHost : true , localPlayerId : _hostPeerId);
+      byte sanitisedAiMask = SeatMaskUtility.SanitiseAiMask(aiSeatMask , clampedPlayerCount , _hostPeerId);
+      ResetSessionState(isHost : true , localPlayerId : _hostPeerId , aiSeatMask : sanitisedAiMask);
       _reconciler.Initialise(seed , clampedPlayerCount , tileBudget , sanitisedRules);
 
       if(!IsOnline) { return true; }
@@ -79,9 +117,20 @@ namespace Runtime.Transport
 
       for(byte peerId = ProximityGameState.Player1Id ; peerId <= clampedPlayerCount ; peerId += PeerIdIncrement)
       {
-        if(peerId == _localPlayerId) { continue; }
+        if(peerId == _localPlayerId || SeatMaskUtility.IsSeatSet(_aiSeatMask , peerId)) { continue; }
 
-        MatchHandshakePacket handshake = new() { MatchSeed = seed , PlayerCount = clampedPlayerCount , AssignedPlayerId = peerId , TileBudget = normalisedBudget , HostPlayerId = _hostPeerId , RuleFlags = sanitisedRules.RuleFlags , MinHoleCount = sanitisedRules.MinHoleCount , MaxHoleCount = sanitisedRules.MaxHoleCount };
+        MatchHandshakePacket handshake = new()
+        {
+          MatchSeed = seed ,
+          PlayerCount = clampedPlayerCount ,
+          AssignedPlayerId = peerId ,
+          TileBudget = normalisedBudget ,
+          HostPlayerId = _hostPeerId ,
+          RuleFlags = sanitisedRules.RuleFlags ,
+          MinHoleCount = sanitisedRules.MinHoleCount ,
+          MaxHoleCount = sanitisedRules.MaxHoleCount ,
+          AiSeatMask = _aiSeatMask
+        };
 
         if(!ProximityPacketCodec.TryEncodeMatchHandshake(in handshake , _sendBuffer , out int bytesWritten))
         {
@@ -105,6 +154,7 @@ namespace Runtime.Transport
 
       ProximityGameState currentState = _reconciler.CurrentState;
       byte actingPlayerId = _transport == null ? currentState.ActivePlayerId : _localPlayerId;
+      if(SeatMaskUtility.IsSeatSet(_aiSeatMask , actingPlayerId)) { return false; }
 
       PlaceTileCommand command = new() { CommandId = _nextLocalCommandId , TargetTick = currentState.SimulationTick , PlayerId = actingPlayerId , CellIndex = cellIndex , TileValue = currentState.NextTileValue };
 
@@ -130,17 +180,44 @@ namespace Runtime.Transport
 
       if(_transport == null) { return true; }
 
-      _nextOutboundSequenceNumber += CounterIncrement;
-      CommandPacket packet = new() { SequenceNumber = _nextOutboundSequenceNumber , Command = command };
+      BroadcastCommandPacket(in command);
+      return true;
+    }
 
-      if(ProximityPacketCodec.TryEncodeCommand(in packet , _sendBuffer , out int bytesWritten))
+    public bool TickAi(float deltaTimeSeconds) => TickAi(deltaTimeSeconds , out _ , out _);
+
+    public bool TickAi(float deltaTimeSeconds , out PlaceTileCommand dispatchedCommand , out bool didRollback)
+    {
+      dispatchedCommand = default;
+      didRollback = false;
+
+      if(!_isHost || !_isMatchActive || !_reconciler.IsInitialised)
       {
-        ReadOnlySpan<byte> frame = new(_sendBuffer , ZeroOffset , bytesWritten);
-        if(_transport.TryBroadcast(frame , TransportDeliveryMode.Reliable)) { _metrics.CommandsSent += CounterIncrement; }
+        ResetAiTurnTimer();
+        return false;
       }
 
-      TryBroadcastPeriodicDigestIfDue();
-      return true;
+      if(_transport != null && !_transport.IsConnected) { return false; }
+
+      ProximityGameState currentState = _reconciler.CurrentState;
+      if(currentState.MatchPhase == MatchPhase.Completed || !SeatMaskUtility.IsSeatSet(_aiSeatMask , currentState.ActivePlayerId))
+      {
+        ResetAiTurnTimer();
+        return false;
+      }
+
+      ulong currentHash = _reconciler.CurrentStateHash;
+      if(!_isTrackingAiTurn || _trackedAiStateHash != currentHash)
+      {
+        _isTrackingAiTurn = true;
+        _trackedAiStateHash = currentHash;
+        _aiTurnElapsedSeconds = ZeroSeconds;
+      }
+
+      _aiTurnElapsedSeconds += SanitiseDelaySeconds(deltaTimeSeconds);
+      if(_aiTurnElapsedSeconds < _aiTurnDelaySeconds) { return false; }
+
+      return TryDispatchAuthoritativeAiCommand(in currentState , out dispatchedCommand , out didRollback);
     }
 
     public bool TryBroadcastStateHashDigest(TransportDeliveryMode deliveryMode = TransportDeliveryMode.Unreliable)
@@ -175,16 +252,65 @@ namespace Runtime.Transport
       return processedCount;
     }
 
-    private void ResetSessionState(bool isHost , byte localPlayerId)
+    private void ResetSessionState(bool isHost , byte localPlayerId , byte aiSeatMask)
     {
       _isHost = isHost;
       _localPlayerId = localPlayerId;
+      _aiSeatMask = aiSeatMask;
       _isMatchActive = true;
       _awaitingResync = false;
       _lastBroadcastDigestTick = ZeroTick;
       _nextLocalCommandId = InitialCommandId;
       _nextOutboundSequenceNumber = InitialSequenceNumber;
       _metrics = new() { Status = SessionSyncStatus.Synchronised };
+      ResetAiTurnTimer();
+    }
+
+    private void ResetAiTurnTimer()
+    {
+      _isTrackingAiTurn = false;
+      _trackedAiStateHash = ZeroHash;
+      _aiTurnElapsedSeconds = ZeroSeconds;
+    }
+
+    private bool TryDispatchAuthoritativeAiCommand(in ProximityGameState currentState , out PlaceTileCommand dispatchedCommand , out bool didRollback)
+    {
+      dispatchedCommand = default;
+      didRollback = false;
+
+      if(!ProximityBotEvaluator.TryBuildMoveCommand(in currentState , _nextLocalCommandId , out PlaceTileCommand command))
+      {
+        ResetAiTurnTimer();
+        return false;
+      }
+
+      if(!_reconciler.TrySubmitCommand(in command , out didRollback))
+      {
+        ResetAiTurnTimer();
+        return false;
+      }
+
+      _nextLocalCommandId += CommandIdIncrement;
+      dispatchedCommand = command;
+      ResetAiTurnTimer();
+
+      if(_transport != null) { BroadcastCommandPacket(in command); }
+
+      return true;
+    }
+
+    private void BroadcastCommandPacket(in PlaceTileCommand command)
+    {
+      _nextOutboundSequenceNumber += CounterIncrement;
+      CommandPacket packet = new() { SequenceNumber = _nextOutboundSequenceNumber , Command = command };
+
+      if(ProximityPacketCodec.TryEncodeCommand(in packet , _sendBuffer , out int bytesWritten))
+      {
+        ReadOnlySpan<byte> frame = new(_sendBuffer , ZeroOffset , bytesWritten);
+        if(_transport.TryBroadcast(frame , TransportDeliveryMode.Reliable)) { _metrics.CommandsSent += CounterIncrement; }
+      }
+
+      TryBroadcastPeriodicDigestIfDue();
     }
 
     private void ProcessIncomingFrame(byte senderPeerId , ReadOnlySpan<byte> frame)
@@ -211,8 +337,10 @@ namespace Runtime.Transport
       byte clampedPlayerCount = ProximityGameState.ClampPlayerCount(packet.PlayerCount);
       if(packet.AssignedPlayerId < ProximityGameState.Player1Id || packet.AssignedPlayerId > clampedPlayerCount) { return; }
 
+      if(!SeatMaskUtility.IsValidAiMask(packet.AiSeatMask , clampedPlayerCount , packet.HostPlayerId , packet.AssignedPlayerId)) { return; }
+
       MatchRulesConfig rules = MatchRulesConfig.FromHandshake(packet.RuleFlags , packet.MinHoleCount , packet.MaxHoleCount);
-      ResetSessionState(isHost : false , localPlayerId : packet.AssignedPlayerId);
+      ResetSessionState(isHost : false , localPlayerId : packet.AssignedPlayerId , aiSeatMask : packet.AiSeatMask);
       _reconciler.Initialise(packet.MatchSeed , clampedPlayerCount , packet.TileBudget , rules);
     }
 
@@ -294,6 +422,7 @@ namespace Runtime.Transport
       _awaitingResync = false;
       _metrics.Status = SessionSyncStatus.Synchronised;
       _lastBroadcastDigestTick = packet.AuthoritativeTick;
+      ResetAiTurnTimer();
 
       TrySendStateHashDigest(_hostPeerId , TransportDeliveryMode.Reliable);
     }
@@ -332,5 +461,7 @@ namespace Runtime.Transport
 
       return sent;
     }
+
+    private static float SanitiseDelaySeconds(float delaySeconds) => !float.IsNaN(delaySeconds) && !float.IsInfinity(delaySeconds) && delaySeconds > ZeroSeconds ? delaySeconds : ZeroSeconds;
   }
 }

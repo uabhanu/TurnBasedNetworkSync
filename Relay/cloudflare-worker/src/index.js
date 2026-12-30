@@ -27,8 +27,10 @@ const ERR_SEAT_UNAVAILABLE = 8;
 const JOIN_FRAME_SIZE = 4;
 const REJOIN_SEAT_FRAME_SIZE = 4;
 const SET_READY_FRAME_SIZE = 3;
-const HANDSHAKE_FRAME_SIZE = 13;
+const HANDSHAKE_FRAME_SIZE = 14;
+const HANDSHAKE_PLAYER_COUNT_OFFSET = 6;
 const HANDSHAKE_ASSIGNED_PEER_OFFSET = 7;
+const HANDSHAKE_AI_SEAT_MASK_OFFSET = 13;
 const RELAY_HEADER_SIZE = 3;
 const BROADCAST_TARGET_ID = 0;
 const EMPTY_MATCH_GRACE_MS = 300000;
@@ -131,7 +133,7 @@ export class ProximityRoomDurableObject extends DurableObject {
     if (stored) {
       return stored;
     }
-    return { maxPlayers: MAX_PLAYERS, hostPeerId: 0, phase: PHASE_WAITING };
+    return { maxPlayers: MAX_PLAYERS, hostPeerId: 0, phase: PHASE_WAITING, aiSeatMask: 0 };
   }
 
   async saveRoomMeta(meta) {
@@ -218,6 +220,7 @@ export class ProximityRoomDurableObject extends DurableObject {
       if (seated.size === 0) {
         meta.maxPlayers = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, requestedPlayers));
         meta.phase = PHASE_WAITING;
+        meta.aiSeatMask = 0;
       }
 
       let assignedSeat = 0;
@@ -257,10 +260,12 @@ export class ProximityRoomDurableObject extends DurableObject {
         return;
       }
 
+      const seatBit = 1 << (requestedSeat - 1);
       if (
         meta.phase !== PHASE_IN_MATCH ||
         requestedSeat < 1 ||
-        requestedSeat > meta.maxPlayers
+        requestedSeat > meta.maxPlayers ||
+        ((meta.aiSeatMask || 0) & seatBit) !== 0
       ) {
         this.sendError(ws, ERR_SEAT_UNAVAILABLE);
         return;
@@ -309,13 +314,39 @@ export class ProximityRoomDurableObject extends DurableObject {
         return;
       }
 
+      const playerCount = bytes[HANDSHAKE_PLAYER_COUNT_OFFSET];
+      const aiSeatMask = bytes[HANDSHAKE_AI_SEAT_MASK_OFFSET];
+      if (playerCount < MIN_PLAYERS || playerCount > meta.maxPlayers) {
+        this.sendError(ws, ERR_SEAT_UNAVAILABLE);
+        return;
+      }
+
+      const validSeatsMask = (1 << playerCount) - 1;
       const seated = this.getSeatSockets();
-      if (seated.size < MIN_PLAYERS) {
+      let occupiedMask = 0;
+      for (const seatId of seated.keys()) {
+        occupiedMask |= 1 << (seatId - 1);
+      }
+
+      if ((aiSeatMask & ~validSeatsMask) !== 0 || (aiSeatMask & occupiedMask) !== 0) {
+        this.sendError(ws, ERR_SEAT_UNAVAILABLE);
+        return;
+      }
+
+      let aiCount = 0;
+      for (let seat = 1; seat <= playerCount; seat++) {
+        if ((aiSeatMask & (1 << (seat - 1))) !== 0) {
+          aiCount++;
+        }
+      }
+
+      if (seated.size + aiCount < MIN_PLAYERS) {
         this.sendError(ws, ERR_INSUFFICIENT_PLAYERS);
         return;
       }
 
       meta.phase = PHASE_IN_MATCH;
+      meta.aiSeatMask = aiSeatMask;
       await this.saveRoomMeta(meta);
 
       for (const [seatId, entry] of seated.entries()) {
