@@ -1,13 +1,11 @@
-{
-  "name": "proximity-room-relay",
-  "version": "1.0.0",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
-  },
-  "devDependencies": {
-    "wrangler": "^4.0.0"
-  }
-}
+name = "proximity-room-relay"
+main = "src/index.js"
+compatibility_date = "2026-05-03"
+
+[[durable_objects.bindings]]
+name = "PROXIMITY_ROOMS"
+class_name = "ProximityRoomDurableObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ProximityRoomDurableObject"]

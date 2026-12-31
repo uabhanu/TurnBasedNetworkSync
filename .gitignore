@@ -111,3 +111,6 @@ ProjectSettings/ProjectSettings.asset
 # Cloudflare Worker Relay
 Relay/cloudflare-worker/node_modules/
 Relay/cloudflare-worker/.wrangler/
+
+# Unity Multiplayer Play Mode local virtual player state
+ProjectSettings/VirtualProjectsConfig.json
