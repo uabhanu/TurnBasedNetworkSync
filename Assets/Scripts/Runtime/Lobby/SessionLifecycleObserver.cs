@@ -30,7 +30,7 @@ namespace Runtime.Lobby
 
     private void OnApplicationFocus(bool hasFocus)
     {
-      if(_pausedByApplication) { return; }
+      if(_pausedByApplication || Application.runInBackground) { return; }
 
       if(!hasFocus) { _controller?.NotifyApplicationPaused(true); }
       else { _controller?.NotifyApplicationPaused(false); }

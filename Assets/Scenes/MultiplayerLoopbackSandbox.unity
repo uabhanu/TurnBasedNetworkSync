@@ -264,7 +264,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Runtime::Runtime.Presentation.ProximityLobbyView
   panelRenderer: {fileID: 435772225}
-  relayBaseUrl: wss://proximity-room-relay.workers.dev
+  relayBaseUrl: ws://127.0.0.1:8787
   inviteBaseUrl: https://proximity.pages.dev
 --- !u!1931382934 &435772225
 PanelRenderer:
