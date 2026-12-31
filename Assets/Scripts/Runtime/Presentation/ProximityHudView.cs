@@ -1,11 +1,20 @@
 namespace Runtime.Presentation
 {
+  using Lobby;
   using State;
+  using System;
   using UnityEngine;
   using UnityEngine.UIElements;
 
   public sealed class ProximityHudView : MonoBehaviour , IProximityHudView
   {
+    private const int FourPlayersCount = 4;
+    private const int IndexOffset = 1;
+    private const int Player1Index = 0;
+    private const int Player2Index = 1;
+    private const int StartIndex = 0;
+    private const int ThreePlayersCount = 3;
+    private const int TwoPlayersCount = 2;
     private const int UninitialisedUIVersion = -1;
     private const int WarmUpNumericValue = 1;
     private const ushort WarmUpRttMs = 1;
@@ -13,38 +22,60 @@ namespace Runtime.Presentation
     private const int ZeroNumericValue = 0;
     private const ushort ZeroRttMs = 0;
 
+    private const float ActionButtonFontSize = 13f;
+    private const float ActionButtonHeightPixels = 36f;
+    private const float ActionButtonPaddingHorizontalPixels = 16f;
+    private const float ActionButtonRadiusPixels = 6f;
+    private const float BannerFontSize = 13f;
+    private const float BannerMarginTopPixels = 8f;
+    private const float BannerPaddingHorizontalPixels = 20f;
+    private const float BannerPaddingVerticalPixels = 8f;
+    private const float BarGapPixels = 8f;
     private const float BarWidthPixels = 972f;
     private const float CardBorderWidthPixels = 2f;
     private const float CardCornerRadiusPixels = 8f;
-    private const float CardHeaderMarginBottomPixels = 8f;
-    private const float CardPaddingHorizontalPixels = 16f;
-    private const float CardPaddingVerticalPixels = 10f;
+    private const float CardHeaderMarginBottomPixels = 6f;
+    private const float CardPaddingHorizontalPixels = 12f;
+    private const float CardPaddingVerticalPixels = 8f;
     private const float DiagnosticsBorderWidthPixels = 1f;
     private const float DiagnosticsCaptionFontSize = 11f;
-    private const float DiagnosticsPaddingHorizontalPixels = 24f;
-    private const float DiagnosticsPaddingVerticalPixels = 10f;
+    private const float DiagnosticsPaddingHorizontalPixels = 20f;
+    private const float DiagnosticsPaddingVerticalPixels = 8f;
     private const float DiagnosticsValueFontSize = 18f;
     private const float FullPercent = 100f;
     private const float HudHorizontalPaddingPixels = 24f;
-    private const float HudVerticalPaddingPixels = 22f;
+    private const float HudVerticalPaddingPixels = 16f;
     private const float NextTileBadgeFontSize = 24f;
     private const float NextTileBadgeMarginVerticalPixels = 4f;
     private const float NextTileBadgeRadiusPixels = 6f;
-    private const float NextTileBadgeSizePixels = 54f;
-    private const float NextTileCaptionFontSize = 12f;
-    private const float NextTileCardWidthPixels = 148f;
-    private const float PlayerCardWidthPixels = 390f;
-    private const float PlayerScoreFontSize = 28f;
-    private const float PlayerTitleFontSize = 18f;
-    private const float StatCaptionFontSize = 11f;
-    private const float StatValueFontSize = 17f;
-    private const float TurnIndicatorFontSize = 12f;
+    private const float NextTileBadgeSizePixels = 50f;
+    private const float NextTileCaptionFontSize = 11f;
+    private const float NextTileCardWidthPixels = 136f;
+    private const float PlayerScoreFontSize = 24f;
+    private const float PlayerTitleFontSize = 15f;
+    private const float ResultsCardPaddingPixels = 20f;
+    private const float ResultsCardWidthPixels = 460f;
+    private const float ResultsHeadlineFontSize = 26f;
+    private const float ResultsRowFontSize = 16f;
+    private const float ResultsRowGapPixels = 8f;
+    private const float StatCaptionFontSize = 10f;
+    private const float StatValueFontSize = 15f;
+    private const float TurnIndicatorFontSize = 11f;
     private const float ZeroPixels = 0f;
 
+    private const byte BackdropAlpha = 210;
+    private const byte BannerAlpha = 245;
+    private const byte BannerAmberBlue = 64;
+    private const byte BannerAmberGreen = 191;
+    private const byte BannerAmberRed = 245;
+    private const byte BannerErrorBlue = 92;
+    private const byte BannerErrorGreen = 92;
+    private const byte BannerErrorRed = 244;
     private const byte CardAlpha = 240;
     private const byte CardBlue = 30;
     private const byte CardGreen = 19;
     private const byte CardRed = 14;
+    private const byte DarkTextChannel = 24;
     private const byte DiagnosticsValueBlue = 255;
     private const byte DiagnosticsValueGreen = 232;
     private const byte DiagnosticsValueRed = 116;
@@ -52,6 +83,9 @@ namespace Runtime.Presentation
     private const byte InactiveBorderBlue = 76;
     private const byte InactiveBorderGreen = 54;
     private const byte InactiveBorderRed = 42;
+    private const byte MutedButtonBlue = 54;
+    private const byte MutedButtonGreen = 38;
+    private const byte MutedButtonRed = 28;
     private const byte MutedTextBlue = 192;
     private const byte MutedTextGreen = 166;
     private const byte MutedTextRed = 152;
@@ -64,49 +98,88 @@ namespace Runtime.Presentation
     private const byte Player2Blue = 229;
     private const byte Player2Green = 136;
     private const byte Player2Red = 30;
+    private const byte Player3Blue = 113;
+    private const byte Player3Green = 204;
+    private const byte Player3Red = 46;
+    private const byte Player4Blue = 15;
+    private const byte Player4Green = 196;
+    private const byte Player4Red = 241;
+    private const byte SuccessBlue = 134;
+    private const byte SuccessGreen = 214;
+    private const byte SuccessRed = 78;
 
+    private const string BannerAwaitingResyncText = "SYNCING AUTHORITATIVE MATCH STATE...";
+    private const string BannerFailedText = "CONNECTION FAILED — RETURN TO LOBBY";
+    private const string BannerPausedText = "SESSION PAUSED — WAITING TO RESUME";
+    private const string BannerReclaimingText = "RECLAIMING YOUR SEAT...";
+    private const string BannerReconnectingText = "CONNECTION LOST — RECONNECTING...";
     private const string BuffUpsCaptionText = "BUFF UPS";
     private const string CapturesCaptionText = "CAPTURES";
     private const string DiagnosticsBarName = "proximity-diagnostics-bar";
+    private const string DrawHeadlineText = "MATCH DRAW!";
     private const string HudRootName = "proximity-hud-root";
+    private const string LobbyButtonText = "LOBBY";
     private const string LossesCaptionText = "LOSSES";
+    private const string MatchCompleteTurnText = "FINISHED";
     private const string NextTileCaptionText = "NEXT TILE";
-    private const string Player1TitleText = "PLAYER 1";
-    private const string Player1TurnText = "P1 TURN";
-    private const string Player2TitleText = "PLAYER 2";
-    private const string Player2TurnText = "P2 TURN";
+    private const string RematchButtonText = "REMATCH";
+    private const string ResultsOverlayName = "proximity-results-overlay";
+    private const string ReturnToLobbyButtonText = "RETURN TO LOBBY";
     private const string RollbackCountCaptionText = "ROLLBACK COUNT";
     private const string ScoreboardBarName = "proximity-scoreboard-bar";
     private const string SimulatedRttCaptionText = "SIMULATED RTT";
     private const string SimulationTickCaptionText = "SIMULATION TICK";
+    private const string StatusBannerName = "proximity-lifecycle-banner";
 
+    private static readonly string[] DefaultPlayerTitles = { "PLAYER 1" , "PLAYER 2" , "PLAYER 3" , "PLAYER 4" };
+    private static readonly string[] LocalPlayerTitles = { "P1 (YOU)" , "P2 (YOU)" , "P3 (YOU)" , "P4 (YOU)" };
+    private static readonly string[] AiPlayerTitles = { "P1 (AI)" , "P2 (AI)" , "P3 (AI)" , "P4 (AI)" };
+    private static readonly string[] TurnIndicatorLabels = { "P1 TURN" , "P2 TURN" , "P3 TURN" , "P4 TURN" };
+    private static readonly string[] WinnerHeadlines = { "PLAYER 1 WINS!" , "PLAYER 2 WINS!" , "PLAYER 3 WINS!" , "PLAYER 4 WINS!" };
+
+    private static readonly Color BannerAmberColour = new Color32(BannerAmberRed , BannerAmberGreen , BannerAmberBlue , FullChannel);
+    private static readonly Color BannerErrorColour = new Color32(BannerErrorRed , BannerErrorGreen , BannerErrorBlue , FullChannel);
+    private static readonly Color DarkTextColour = new Color32(DarkTextChannel , DarkTextChannel , DarkTextChannel , FullChannel);
+    private static readonly Color MutedButtonColour = new Color32(MutedButtonRed , MutedButtonGreen , MutedButtonBlue , FullChannel);
+    private static readonly Color OverlayBackdropColour = new Color32(CardRed , CardGreen , CardBlue , BackdropAlpha);
+    private static readonly Color SuccessColour = new Color32(SuccessRed , SuccessGreen , SuccessBlue , FullChannel);
+
+    private byte _aiSeatMask;
+    private Label[] _buffsLabels;
+    private Label[] _capturesLabels;
     private bool _hasReceivedDiagnostics;
     private bool _hasReceivedState;
     private bool _hasRenderedInitialDiagnostics;
     private bool _hasRenderedInitialState;
     private bool _isHudInitialised;
-
-    private int _uiVersion = UninitialisedUIVersion;
-
+    private bool _isRematchAvailable = true;
+    private NetworkDiagnosticsSnapshot _lastRenderedDiagnostics;
+    private byte _lastRenderedPlayerCount = TwoPlayersCount;
+    private ProximityGameState _lastRenderedState;
+    private VisualElement _leftPlayersGroup;
+    private SessionLifecycleState _lifecycleState = SessionLifecycleState.Inactive;
+    private byte _localSeatId;
+    private Label[] _lossesLabels;
     private Label _nextTilePreviewLabel;
-    private Label _p1BuffsLabel;
-    private Label _p1CapturesLabel;
-    private Label _p1LossesLabel;
-    private Label _p1ScoreLabel;
-    private Label _p2BuffsLabel;
-    private Label _p2CapturesLabel;
-    private Label _p2LossesLabel;
-    private Label _p2ScoreLabel;
-    private VisualElement _player1Card;
-    private VisualElement _player2Card;
+    private VisualElement[] _playerCards;
     private ProximityHudPresenter _presenter;
+    private Button _rematchButton;
+    private Label _resultsHeadlineLabel;
+    private VisualElement _resultsOverlay;
+    private VisualElement[] _resultsRows;
+    private Label[] _resultsRowNameLabels;
+    private Label[] _resultsRowScoreLabels;
+    private Button _returnToLobbyButton;
+    private VisualElement _rightPlayersGroup;
     private Label _rollbackCountLabel;
+    private Label[] _scoreLabels;
     private Label _simulatedRttLabel;
     private Label _simulationTickLabel;
+    private VisualElement _statusBanner;
+    private Label _statusBannerLabel;
+    private Label[] _titleLabels;
     private Label _turnIndicatorLabel;
-
-    private NetworkDiagnosticsSnapshot _lastRenderedDiagnostics;
-    private ProximityGameState _lastRenderedState;
+    private int _uiVersion = UninitialisedUIVersion;
 
     [Header("UI Toolkit Renderer")]
     [SerializeField] private PanelRenderer panelRenderer;
@@ -124,23 +197,35 @@ namespace Runtime.Presentation
     [SerializeField] private Color player1TextColour = new Color32(Player1TextRed , Player1TextGreen , Player1TextBlue , FullChannel);
     [SerializeField] private Color player2Colour = new Color32(Player2Red , Player2Green , Player2Blue , FullChannel);
     [SerializeField] private Color player2TextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
+    [SerializeField] private Color player3Colour = new Color32(Player3Red , Player3Green , Player3Blue , FullChannel);
+    [SerializeField] private Color player3TextColour = new Color32(DarkTextChannel , DarkTextChannel , DarkTextChannel , FullChannel);
+    [SerializeField] private Color player4Colour = new Color32(Player4Red , Player4Green , Player4Blue , FullChannel);
+    [SerializeField] private Color player4TextColour = new Color32(DarkTextChannel , DarkTextChannel , DarkTextChannel , FullChannel);
     [SerializeField] private Color primaryTextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
+
+    public event Action OnRematchRequested;
+    public event Action OnReturnToLobbyRequested;
 
     public ScriptableEventProximityGameState StateUpdatedEvent{get => stateUpdatedEvent; set => stateUpdatedEvent = value;}
     public ScriptableEventNetworkDiagnosticsSnapshot DiagnosticsUpdatedEvent{get => diagnosticsUpdatedEvent; set => diagnosticsUpdatedEvent = value;}
-    public string DisplayedP1ScoreText => _p1ScoreLabel != null ? _p1ScoreLabel.text : string.Empty;
-    public string DisplayedP1BuffsText => _p1BuffsLabel != null ? _p1BuffsLabel.text : string.Empty;
-    public string DisplayedP1CapturesText => _p1CapturesLabel != null ? _p1CapturesLabel.text : string.Empty;
-    public string DisplayedP1LossesText => _p1LossesLabel != null ? _p1LossesLabel.text : string.Empty;
-    public string DisplayedP2ScoreText => _p2ScoreLabel != null ? _p2ScoreLabel.text : string.Empty;
-    public string DisplayedP2BuffsText => _p2BuffsLabel != null ? _p2BuffsLabel.text : string.Empty;
-    public string DisplayedP2CapturesText => _p2CapturesLabel != null ? _p2CapturesLabel.text : string.Empty;
-    public string DisplayedP2LossesText => _p2LossesLabel != null ? _p2LossesLabel.text : string.Empty;
+    public string DisplayedP1ScoreText => GetDisplayedScoreText(ProximityGameState.Player1Id);
+    public string DisplayedP1BuffsText => GetDisplayedBuffsText(ProximityGameState.Player1Id);
+    public string DisplayedP1CapturesText => GetDisplayedCapturesText(ProximityGameState.Player1Id);
+    public string DisplayedP1LossesText => GetDisplayedLossesText(ProximityGameState.Player1Id);
+    public string DisplayedP2ScoreText => GetDisplayedScoreText(ProximityGameState.Player2Id);
+    public string DisplayedP2BuffsText => GetDisplayedBuffsText(ProximityGameState.Player2Id);
+    public string DisplayedP2CapturesText => GetDisplayedCapturesText(ProximityGameState.Player2Id);
+    public string DisplayedP2LossesText => GetDisplayedLossesText(ProximityGameState.Player2Id);
     public string DisplayedNextTileText => _nextTilePreviewLabel != null ? _nextTilePreviewLabel.text : string.Empty;
     public string DisplayedTurnText => _turnIndicatorLabel != null ? _turnIndicatorLabel.text : string.Empty;
     public string DisplayedSimulationTickText => _simulationTickLabel != null ? _simulationTickLabel.text : string.Empty;
     public string DisplayedSimulatedRttText => _simulatedRttLabel != null ? _simulatedRttLabel.text : string.Empty;
     public string DisplayedRollbackCountText => _rollbackCountLabel != null ? _rollbackCountLabel.text : string.Empty;
+    public string DisplayedStatusBannerText => _statusBannerLabel != null ? _statusBannerLabel.text : string.Empty;
+    public bool IsStatusBannerVisible => _statusBanner != null && _statusBanner.style.display == DisplayStyle.Flex;
+    public bool IsMatchResultsVisible => _resultsOverlay != null && _resultsOverlay.style.display == DisplayStyle.Flex;
+    public string DisplayedResultsHeadlineText => _resultsHeadlineLabel != null ? _resultsHeadlineLabel.text : string.Empty;
+    public bool IsRematchButtonEnabled => _rematchButton != null && _rematchButton.enabledSelf && _rematchButton.style.display == DisplayStyle.Flex;
 
     private void Awake()
     {
@@ -176,6 +261,49 @@ namespace Runtime.Presentation
       _presenter = null;
     }
 
+    public void SetSeatContext(byte localSeatId , byte aiSeatMask)
+    {
+      _localSeatId = localSeatId;
+      _aiSeatMask = aiSeatMask;
+      ApplySeatTitles();
+    }
+
+    public void SetLifecycleBanner(SessionLifecycleState lifecycleState)
+    {
+      _lifecycleState = lifecycleState;
+      ApplyLifecycleBanner();
+    }
+
+    public void SetRematchAvailable(bool isAvailable)
+    {
+      _isRematchAvailable = isAvailable;
+      ApplyRematchButtonState();
+    }
+
+    public void HideMatchResults()
+    {
+      if(_resultsOverlay != null) { _resultsOverlay.style.display = DisplayStyle.None; }
+    }
+
+    public string GetDisplayedScoreText(byte playerId) => TryGetPlayerIndex(playerId , out int index) && _scoreLabels != null ? _scoreLabels[index].text : string.Empty;
+
+    public string GetDisplayedBuffsText(byte playerId) => TryGetPlayerIndex(playerId , out int index) && _buffsLabels != null ? _buffsLabels[index].text : string.Empty;
+
+    public string GetDisplayedCapturesText(byte playerId) => TryGetPlayerIndex(playerId , out int index) && _capturesLabels != null ? _capturesLabels[index].text : string.Empty;
+
+    public string GetDisplayedLossesText(byte playerId) => TryGetPlayerIndex(playerId , out int index) && _lossesLabels != null ? _lossesLabels[index].text : string.Empty;
+
+    public string GetDisplayedTitleText(byte playerId) => TryGetPlayerIndex(playerId , out int index) && _titleLabels != null ? _titleLabels[index].text : string.Empty;
+
+    public bool IsPlayerCardVisible(byte playerId) => TryGetPlayerIndex(playerId , out int index) && _playerCards != null && _playerCards[index].style.display == DisplayStyle.Flex;
+
+    public void InvokeRematchClick()
+    {
+      if(_isRematchAvailable) { OnRematchRequested?.Invoke(); }
+    }
+
+    public void InvokeReturnToLobbyClick() => OnReturnToLobbyRequested?.Invoke();
+
     public void InitialiseHud(VisualElement rootContainer)
     {
       if(rootContainer == null) { return; }
@@ -199,11 +327,21 @@ namespace Runtime.Presentation
       hudRoot.style.paddingLeft = HudHorizontalPaddingPixels;
       hudRoot.style.paddingRight = HudHorizontalPaddingPixels;
 
-      hudRoot.Add(BuildScoreboardBar());
+      VisualElement topColumn = new() { pickingMode = PickingMode.Ignore };
+      topColumn.style.flexDirection = FlexDirection.Column;
+      topColumn.style.alignItems = Align.Center;
+      topColumn.Add(BuildScoreboardBar());
+      topColumn.Add(BuildStatusBanner());
+
+      hudRoot.Add(topColumn);
       hudRoot.Add(BuildDiagnosticsBar());
+      hudRoot.Add(BuildMatchResultsOverlay());
       rootContainer.Add(hudRoot);
 
       WarmUpLabels();
+      ApplySeatTitles();
+      ApplyLifecycleBanner();
+      ApplyRematchButtonState();
 
       _isHudInitialised = true;
       _hasRenderedInitialState = false;
@@ -220,23 +358,29 @@ namespace Runtime.Presentation
         return;
       }
 
-      if(!_hasRenderedInitialState || state.ScoreP1 != _lastRenderedState.ScoreP1) { _p1ScoreLabel.text = HudNumberTextCache.GetIntegerLabel(state.ScoreP1); }
+      byte effectivePlayerCount = state.EffectivePlayerCount;
+      bool playerCountChanged = !_hasRenderedInitialState || effectivePlayerCount != _lastRenderedPlayerCount;
+      if(playerCountChanged) { ApplyScoreboardPlayerCount(effectivePlayerCount); }
 
-      if(!_hasRenderedInitialState || state.BuffUpsP1 != _lastRenderedState.BuffUpsP1) { _p1BuffsLabel.text = HudNumberTextCache.GetIntegerLabel(state.BuffUpsP1); }
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        if(!_hasRenderedInitialState || state.Scores[i] != _lastRenderedState.Scores[i]) { _scoreLabels[i].text = HudNumberTextCache.GetIntegerLabel(state.Scores[i]); }
 
-      if(!_hasRenderedInitialState || state.CapturesP1 != _lastRenderedState.CapturesP1) { _p1CapturesLabel.text = HudNumberTextCache.GetIntegerLabel(state.CapturesP1); }
+        if(!_hasRenderedInitialState || state.BuffUps[i] != _lastRenderedState.BuffUps[i]) { _buffsLabels[i].text = HudNumberTextCache.GetIntegerLabel(state.BuffUps[i]); }
 
-      if(!_hasRenderedInitialState || state.LossesP1 != _lastRenderedState.LossesP1) { _p1LossesLabel.text = HudNumberTextCache.GetIntegerLabel(state.LossesP1); }
+        if(!_hasRenderedInitialState || state.Captures[i] != _lastRenderedState.Captures[i]) { _capturesLabels[i].text = HudNumberTextCache.GetIntegerLabel(state.Captures[i]); }
 
-      if(!_hasRenderedInitialState || state.ScoreP2 != _lastRenderedState.ScoreP2) { _p2ScoreLabel.text = HudNumberTextCache.GetIntegerLabel(state.ScoreP2); }
+        if(!_hasRenderedInitialState || state.Losses[i] != _lastRenderedState.Losses[i]) { _lossesLabels[i].text = HudNumberTextCache.GetIntegerLabel(state.Losses[i]); }
+      }
 
-      if(!_hasRenderedInitialState || state.BuffUpsP2 != _lastRenderedState.BuffUpsP2) { _p2BuffsLabel.text = HudNumberTextCache.GetIntegerLabel(state.BuffUpsP2); }
+      bool matchPhaseChanged = !_hasRenderedInitialState || state.MatchPhase != _lastRenderedState.MatchPhase;
+      if(playerCountChanged || matchPhaseChanged || state.ActivePlayerId != _lastRenderedState.ActivePlayerId || state.NextTileValue != _lastRenderedState.NextTileValue) { ApplyActiveTurnAndNextTile(state.ActivePlayerId , state.NextTileValue , state.MatchPhase , effectivePlayerCount); }
 
-      if(!_hasRenderedInitialState || state.CapturesP2 != _lastRenderedState.CapturesP2) { _p2CapturesLabel.text = HudNumberTextCache.GetIntegerLabel(state.CapturesP2); }
-
-      if(!_hasRenderedInitialState || state.LossesP2 != _lastRenderedState.LossesP2) { _p2LossesLabel.text = HudNumberTextCache.GetIntegerLabel(state.LossesP2); }
-
-      if(!_hasRenderedInitialState || state.ActivePlayerId != _lastRenderedState.ActivePlayerId || state.NextTileValue != _lastRenderedState.NextTileValue) { ApplyActiveTurnAndNextTile(state.ActivePlayerId , state.NextTileValue); }
+      if(matchPhaseChanged)
+      {
+        if(state.MatchPhase == MatchPhase.Completed) { ApplyMatchResults(in state , effectivePlayerCount); }
+        else { _resultsOverlay.style.display = DisplayStyle.None; }
+      }
 
       _lastRenderedState = state;
       _hasRenderedInitialState = true;
@@ -287,25 +431,54 @@ namespace Runtime.Presentation
       VisualElement bar = new() { name = ScoreboardBarName , pickingMode = PickingMode.Ignore };
       bar.style.width = BarWidthPixels;
       bar.style.flexDirection = FlexDirection.Row;
-      bar.style.alignItems = Align.Center;
+      bar.style.alignItems = Align.Stretch;
       bar.style.justifyContent = Justify.SpaceBetween;
+      bar.style.columnGap = BarGapPixels;
 
-      _player1Card = BuildPlayerCard(Player1TitleText , player1Colour , out _p1ScoreLabel , out _p1BuffsLabel , out _p1CapturesLabel , out _p1LossesLabel);
+      _playerCards = new VisualElement[ProximityGameState.MaxPlayerCount];
+      _titleLabels = new Label[ProximityGameState.MaxPlayerCount];
+      _scoreLabels = new Label[ProximityGameState.MaxPlayerCount];
+      _buffsLabels = new Label[ProximityGameState.MaxPlayerCount];
+      _capturesLabels = new Label[ProximityGameState.MaxPlayerCount];
+      _lossesLabels = new Label[ProximityGameState.MaxPlayerCount];
 
-      VisualElement nextTileCard = BuildNextTileCard();
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        byte playerId = (byte)(i + IndexOffset);
+        _playerCards[i] = BuildPlayerCard(DefaultPlayerTitles[i] , GetPlayerAccentColour(playerId) , out _titleLabels[i] , out _scoreLabels[i] , out _buffsLabels[i] , out _capturesLabels[i] , out _lossesLabels[i]);
+      }
 
-      _player2Card = BuildPlayerCard(Player2TitleText , player2Colour , out _p2ScoreLabel , out _p2BuffsLabel , out _p2CapturesLabel , out _p2LossesLabel);
+      _leftPlayersGroup = new() { pickingMode = PickingMode.Ignore };
+      _leftPlayersGroup.style.flexDirection = FlexDirection.Row;
+      _leftPlayersGroup.style.flexGrow = 1f;
+      _leftPlayersGroup.style.flexBasis = ZeroPixels;
+      _leftPlayersGroup.style.columnGap = BarGapPixels;
 
-      bar.Add(_player1Card);
-      bar.Add(nextTileCard);
-      bar.Add(_player2Card);
+      _rightPlayersGroup = new() { pickingMode = PickingMode.Ignore };
+      _rightPlayersGroup.style.flexDirection = FlexDirection.Row;
+      _rightPlayersGroup.style.flexGrow = 1f;
+      _rightPlayersGroup.style.flexBasis = ZeroPixels;
+      _rightPlayersGroup.style.columnGap = BarGapPixels;
+
+      _leftPlayersGroup.Add(_playerCards[Player1Index]);
+      _rightPlayersGroup.Add(_playerCards[Player2Index]);
+      _rightPlayersGroup.Add(_playerCards[TwoPlayersCount]);
+      _rightPlayersGroup.Add(_playerCards[ThreePlayersCount]);
+      _playerCards[TwoPlayersCount].style.display = DisplayStyle.None;
+      _playerCards[ThreePlayersCount].style.display = DisplayStyle.None;
+      _lastRenderedPlayerCount = TwoPlayersCount;
+
+      bar.Add(_leftPlayersGroup);
+      bar.Add(BuildNextTileCard());
+      bar.Add(_rightPlayersGroup);
       return bar;
     }
 
-    private VisualElement BuildPlayerCard(string playerTitle , Color accentColour , out Label scoreLabel , out Label buffsLabel , out Label capturesLabel , out Label lossesLabel)
+    private VisualElement BuildPlayerCard(string playerTitle , Color accentColour , out Label titleLabel , out Label scoreLabel , out Label buffsLabel , out Label capturesLabel , out Label lossesLabel)
     {
       VisualElement card = new() { pickingMode = PickingMode.Ignore };
-      card.style.width = PlayerCardWidthPixels;
+      card.style.flexGrow = 1f;
+      card.style.flexBasis = ZeroPixels;
       card.style.flexDirection = FlexDirection.Column;
       card.style.backgroundColor = new StyleColor(cardBackgroundColour);
       card.style.paddingTop = CardPaddingVerticalPixels;
@@ -321,7 +494,7 @@ namespace Runtime.Presentation
       headerRow.style.alignItems = Align.Center;
       headerRow.style.marginBottom = CardHeaderMarginBottomPixels;
 
-      Label titleLabel = CreateLabel(playerTitle , PlayerTitleFontSize , accentColour , FontStyle.Bold);
+      titleLabel = CreateLabel(playerTitle , PlayerTitleFontSize , accentColour , FontStyle.Bold);
       scoreLabel = CreateLabel(string.Empty , PlayerScoreFontSize , primaryTextColour , FontStyle.Bold);
 
       headerRow.Add(titleLabel);
@@ -359,6 +532,7 @@ namespace Runtime.Presentation
     {
       VisualElement card = new() { pickingMode = PickingMode.Ignore };
       card.style.width = NextTileCardWidthPixels;
+      card.style.flexShrink = ZeroPixels;
       card.style.flexDirection = FlexDirection.Column;
       card.style.alignItems = Align.Center;
       card.style.justifyContent = Justify.Center;
@@ -388,6 +562,24 @@ namespace Runtime.Presentation
       return card;
     }
 
+    private VisualElement BuildStatusBanner()
+    {
+      _statusBanner = new() { name = StatusBannerName , pickingMode = PickingMode.Ignore };
+      _statusBanner.style.marginTop = BannerMarginTopPixels;
+      _statusBanner.style.paddingTop = BannerPaddingVerticalPixels;
+      _statusBanner.style.paddingBottom = BannerPaddingVerticalPixels;
+      _statusBanner.style.paddingLeft = BannerPaddingHorizontalPixels;
+      _statusBanner.style.paddingRight = BannerPaddingHorizontalPixels;
+      _statusBanner.style.backgroundColor = new StyleColor(new Color32(CardRed , CardGreen , CardBlue , BannerAlpha));
+      ApplyBorderRadius(_statusBanner , ActionButtonRadiusPixels);
+      ApplyBorder(_statusBanner , CardBorderWidthPixels , BannerAmberColour);
+
+      _statusBannerLabel = CreateLabel(string.Empty , BannerFontSize , BannerAmberColour , FontStyle.Bold);
+      _statusBanner.Add(_statusBannerLabel);
+      _statusBanner.style.display = DisplayStyle.None;
+      return _statusBanner;
+    }
+
     private VisualElement BuildDiagnosticsBar()
     {
       VisualElement bar = new() { name = DiagnosticsBarName , pickingMode = PickingMode.Ignore };
@@ -406,6 +598,9 @@ namespace Runtime.Presentation
       bar.Add(BuildDiagnosticColumn(SimulationTickCaptionText , out _simulationTickLabel));
       bar.Add(BuildDiagnosticColumn(SimulatedRttCaptionText , out _simulatedRttLabel));
       bar.Add(BuildDiagnosticColumn(RollbackCountCaptionText , out _rollbackCountLabel));
+
+      Button lobbyButton = CreateActionButton(LobbyButtonText , MutedButtonColour , primaryTextColour , InvokeReturnToLobbyClick);
+      bar.Add(lobbyButton);
       return bar;
     }
 
@@ -423,21 +618,234 @@ namespace Runtime.Presentation
       return column;
     }
 
-    private void ApplyActiveTurnAndNextTile(byte activePlayerId , byte nextTileValue)
+    private VisualElement BuildMatchResultsOverlay()
     {
-      bool isPlayer2 = activePlayerId == ProximityGameState.Player2Id;
-      Color activeBackground = isPlayer2 ? player2Colour : player1Colour;
-      Color activeText = isPlayer2 ? player2TextColour : player1TextColour;
+      _resultsOverlay = new() { name = ResultsOverlayName , pickingMode = PickingMode.Position };
+      _resultsOverlay.style.position = Position.Absolute;
+      _resultsOverlay.style.left = ZeroPixels;
+      _resultsOverlay.style.right = ZeroPixels;
+      _resultsOverlay.style.top = ZeroPixels;
+      _resultsOverlay.style.bottom = ZeroPixels;
+      _resultsOverlay.style.alignItems = Align.Center;
+      _resultsOverlay.style.justifyContent = Justify.Center;
+      _resultsOverlay.style.backgroundColor = new StyleColor(OverlayBackdropColour);
+      _resultsOverlay.style.display = DisplayStyle.None;
+
+      VisualElement card = new();
+      card.style.width = ResultsCardWidthPixels;
+      card.style.flexDirection = FlexDirection.Column;
+      card.style.alignItems = Align.Stretch;
+      card.style.backgroundColor = new StyleColor(cardBackgroundColour);
+      card.style.paddingTop = ResultsCardPaddingPixels;
+      card.style.paddingBottom = ResultsCardPaddingPixels;
+      card.style.paddingLeft = ResultsCardPaddingPixels;
+      card.style.paddingRight = ResultsCardPaddingPixels;
+      ApplyBorderRadius(card , CardCornerRadiusPixels);
+      ApplyBorder(card , CardBorderWidthPixels , diagnosticsValueColour);
+
+      _resultsHeadlineLabel = CreateLabel(string.Empty , ResultsHeadlineFontSize , primaryTextColour , FontStyle.Bold);
+      _resultsHeadlineLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+      _resultsHeadlineLabel.style.marginBottom = ResultsCardPaddingPixels;
+      card.Add(_resultsHeadlineLabel);
+
+      _resultsRows = new VisualElement[ProximityGameState.MaxPlayerCount];
+      _resultsRowNameLabels = new Label[ProximityGameState.MaxPlayerCount];
+      _resultsRowScoreLabels = new Label[ProximityGameState.MaxPlayerCount];
+
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        byte playerId = (byte)(i + IndexOffset);
+        VisualElement row = new() { pickingMode = PickingMode.Ignore };
+        row.style.flexDirection = FlexDirection.Row;
+        row.style.justifyContent = Justify.SpaceBetween;
+        row.style.alignItems = Align.Center;
+        row.style.marginBottom = ResultsRowGapPixels;
+
+        Label nameLabel = CreateLabel(DefaultPlayerTitles[i] , ResultsRowFontSize , GetPlayerAccentColour(playerId) , FontStyle.Bold);
+        Label scoreLabel = CreateLabel(string.Empty , ResultsRowFontSize , primaryTextColour , FontStyle.Bold);
+
+        row.Add(nameLabel);
+        row.Add(scoreLabel);
+        card.Add(row);
+
+        _resultsRows[i] = row;
+        _resultsRowNameLabels[i] = nameLabel;
+        _resultsRowScoreLabels[i] = scoreLabel;
+      }
+
+      VisualElement buttonRow = new();
+      buttonRow.style.flexDirection = FlexDirection.Row;
+      buttonRow.style.justifyContent = Justify.SpaceBetween;
+      buttonRow.style.columnGap = BarGapPixels;
+      buttonRow.style.marginTop = ResultsCardPaddingPixels;
+
+      _rematchButton = CreateActionButton(RematchButtonText , SuccessColour , DarkTextColour , InvokeRematchClick);
+      _rematchButton.style.flexGrow = 1f;
+
+      _returnToLobbyButton = CreateActionButton(ReturnToLobbyButtonText , MutedButtonColour , primaryTextColour , InvokeReturnToLobbyClick);
+      _returnToLobbyButton.style.flexGrow = 1f;
+
+      buttonRow.Add(_rematchButton);
+      buttonRow.Add(_returnToLobbyButton);
+      card.Add(buttonRow);
+
+      _resultsOverlay.Add(card);
+      return _resultsOverlay;
+    }
+
+    private void ApplyScoreboardPlayerCount(byte effectivePlayerCount)
+    {
+      if(_lastRenderedPlayerCount == effectivePlayerCount) { return; }
+
+      _leftPlayersGroup.Clear();
+      _rightPlayersGroup.Clear();
+
+      if(effectivePlayerCount <= TwoPlayersCount)
+      {
+        _leftPlayersGroup.Add(_playerCards[Player1Index]);
+        _rightPlayersGroup.Add(_playerCards[Player2Index]);
+      }
+      else
+      {
+        _leftPlayersGroup.Add(_playerCards[Player1Index]);
+        _leftPlayersGroup.Add(_playerCards[Player2Index]);
+        _rightPlayersGroup.Add(_playerCards[TwoPlayersCount]);
+        if(effectivePlayerCount >= FourPlayersCount) { _rightPlayersGroup.Add(_playerCards[ThreePlayersCount]); }
+      }
+
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        bool visible = i < effectivePlayerCount;
+        _playerCards[i].style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+      }
+
+      _lastRenderedPlayerCount = effectivePlayerCount;
+    }
+
+    private void ApplySeatTitles()
+    {
+      if(_titleLabels == null) { return; }
+
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        byte seatId = (byte)(i + IndexOffset);
+        string title = DefaultPlayerTitles[i];
+
+        if(SeatMaskUtility.IsSeatSet(_aiSeatMask , seatId)) { title = AiPlayerTitles[i]; }
+        else if(_localSeatId == seatId) { title = LocalPlayerTitles[i]; }
+
+        _titleLabels[i].text = title;
+        if(_resultsRowNameLabels != null) { _resultsRowNameLabels[i].text = title; }
+      }
+    }
+
+    private void ApplyLifecycleBanner()
+    {
+      if(_statusBanner == null || _statusBannerLabel == null) { return; }
+
+      string bannerText;
+      Color accentColour;
+
+      switch(_lifecycleState)
+      {
+        case SessionLifecycleState.Paused :
+          bannerText = BannerPausedText;
+          accentColour = BannerAmberColour;
+          break;
+        case SessionLifecycleState.Reconnecting :
+          bannerText = BannerReconnectingText;
+          accentColour = BannerAmberColour;
+          break;
+        case SessionLifecycleState.ReclaimingSeat :
+          bannerText = BannerReclaimingText;
+          accentColour = diagnosticsValueColour;
+          break;
+        case SessionLifecycleState.AwaitingResync :
+          bannerText = BannerAwaitingResyncText;
+          accentColour = diagnosticsValueColour;
+          break;
+        case SessionLifecycleState.Failed :
+          bannerText = BannerFailedText;
+          accentColour = BannerErrorColour;
+          break;
+        default :
+          _statusBanner.style.display = DisplayStyle.None;
+          _statusBannerLabel.text = string.Empty;
+          return;
+      }
+
+      _statusBannerLabel.text = bannerText;
+      _statusBannerLabel.style.color = new StyleColor(accentColour);
+      ApplyBorderColour(_statusBanner , accentColour);
+      _statusBanner.style.display = DisplayStyle.Flex;
+    }
+
+    private void ApplyRematchButtonState()
+    {
+      if(_rematchButton == null) { return; }
+
+      _rematchButton.SetEnabled(_isRematchAvailable);
+      _rematchButton.style.display = _isRematchAvailable ? DisplayStyle.Flex : DisplayStyle.None;
+    }
+
+    private void ApplyActiveTurnAndNextTile(byte activePlayerId , byte nextTileValue , MatchPhase matchPhase , byte effectivePlayerCount)
+    {
+      int activeIndex = TryGetPlayerIndex(activePlayerId , out int resolvedIndex) ? resolvedIndex : Player1Index;
+      byte resolvedPlayerId = (byte)(activeIndex + IndexOffset);
+      Color activeBackground = GetPlayerAccentColour(resolvedPlayerId);
+      Color activeText = GetPlayerBadgeTextColour(resolvedPlayerId);
 
       _nextTilePreviewLabel.style.backgroundColor = new StyleColor(activeBackground);
       _nextTilePreviewLabel.style.color = new StyleColor(activeText);
       _nextTilePreviewLabel.text = TileValueTextCache.GetLabel(nextTileValue);
 
-      _turnIndicatorLabel.text = isPlayer2 ? Player2TurnText : Player1TurnText;
-      _turnIndicatorLabel.style.color = new StyleColor(activeBackground);
+      _turnIndicatorLabel.text = matchPhase == MatchPhase.Completed ? MatchCompleteTurnText : TurnIndicatorLabels[activeIndex];
+      _turnIndicatorLabel.style.color = new StyleColor(matchPhase == MatchPhase.Completed ? diagnosticsValueColour : activeBackground);
 
-      ApplyBorderColour(_player1Card , isPlayer2 ? inactiveBorderColour : player1Colour);
-      ApplyBorderColour(_player2Card , isPlayer2 ? player2Colour : inactiveBorderColour);
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        bool isActiveCard = matchPhase != MatchPhase.Completed && i < effectivePlayerCount && i == activeIndex;
+        ApplyBorderColour(_playerCards[i] , isActiveCard ? GetPlayerAccentColour((byte)(i + IndexOffset)) : inactiveBorderColour);
+      }
+    }
+
+    private void ApplyMatchResults(in ProximityGameState state , byte effectivePlayerCount)
+    {
+      ushort highestScore = ZeroNumericValue;
+      int winnerIndex = Player1Index;
+      int winnerCount = ZeroNumericValue;
+
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        bool isSeatActive = i < effectivePlayerCount;
+        _resultsRows[i].style.display = isSeatActive ? DisplayStyle.Flex : DisplayStyle.None;
+        if(!isSeatActive) { continue; }
+
+        ushort seatScore = state.Scores[i];
+        _resultsRowScoreLabels[i].text = HudNumberTextCache.GetIntegerLabel(seatScore);
+
+        if(winnerCount == ZeroNumericValue || seatScore > highestScore)
+        {
+          highestScore = seatScore;
+          winnerIndex = i;
+          winnerCount = IndexOffset;
+        }
+        else if(seatScore == highestScore) { winnerCount += IndexOffset; }
+      }
+
+      if(winnerCount == IndexOffset)
+      {
+        _resultsHeadlineLabel.text = WinnerHeadlines[winnerIndex];
+        _resultsHeadlineLabel.style.color = new StyleColor(GetPlayerAccentColour((byte)(winnerIndex + IndexOffset)));
+      }
+      else
+      {
+        _resultsHeadlineLabel.text = DrawHeadlineText;
+        _resultsHeadlineLabel.style.color = new StyleColor(diagnosticsValueColour);
+      }
+
+      ApplyRematchButtonState();
+      _resultsOverlay.style.display = DisplayStyle.Flex;
     }
 
     private void WarmUpLabels()
@@ -445,26 +853,76 @@ namespace Runtime.Presentation
       string warmUpInt = HudNumberTextCache.GetIntegerLabel(WarmUpNumericValue);
       string zeroInt = HudNumberTextCache.GetIntegerLabel(ZeroNumericValue);
 
-      WarmUpLabel(_p1ScoreLabel , warmUpInt , zeroInt);
-      WarmUpLabel(_p1BuffsLabel , warmUpInt , zeroInt);
-      WarmUpLabel(_p1CapturesLabel , warmUpInt , zeroInt);
-      WarmUpLabel(_p1LossesLabel , warmUpInt , zeroInt);
-      WarmUpLabel(_p2ScoreLabel , warmUpInt , zeroInt);
-      WarmUpLabel(_p2BuffsLabel , warmUpInt , zeroInt);
-      WarmUpLabel(_p2CapturesLabel , warmUpInt , zeroInt);
-      WarmUpLabel(_p2LossesLabel , warmUpInt , zeroInt);
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        WarmUpLabel(_scoreLabels[i] , warmUpInt , zeroInt);
+        WarmUpLabel(_buffsLabels[i] , warmUpInt , zeroInt);
+        WarmUpLabel(_capturesLabels[i] , warmUpInt , zeroInt);
+        WarmUpLabel(_lossesLabels[i] , warmUpInt , zeroInt);
+        WarmUpLabel(_resultsRowScoreLabels[i] , warmUpInt , zeroInt);
+      }
+
+      WarmUpLabel(_resultsHeadlineLabel , DrawHeadlineText , string.Empty);
       WarmUpLabel(_simulationTickLabel , warmUpInt , zeroInt);
       WarmUpLabel(_rollbackCountLabel , warmUpInt , zeroInt);
       WarmUpLabel(_simulatedRttLabel , HudNumberTextCache.GetMillisecondsLabel(WarmUpRttMs) , HudNumberTextCache.GetMillisecondsLabel(ZeroRttMs));
 
-      ApplyActiveTurnAndNextTile(ProximityGameState.Player2Id , WarmUpTileValue);
-      ApplyActiveTurnAndNextTile(ProximityGameState.Player1Id , ProximityGameState.EmptyOwner);
+      ApplyActiveTurnAndNextTile(ProximityGameState.Player2Id , WarmUpTileValue , default , TwoPlayersCount);
+      ApplyActiveTurnAndNextTile(ProximityGameState.Player1Id , ProximityGameState.EmptyOwner , default , TwoPlayersCount);
+    }
+
+    private Color GetPlayerAccentColour(byte playerId)
+    {
+      switch(playerId)
+      {
+        case ProximityGameState.Player2Id : return player2Colour;
+        case ProximityGameState.Player3Id : return player3Colour;
+        case ProximityGameState.Player4Id : return player4Colour;
+        default : return player1Colour;
+      }
+    }
+
+    private Color GetPlayerBadgeTextColour(byte playerId)
+    {
+      switch(playerId)
+      {
+        case ProximityGameState.Player2Id : return player2TextColour;
+        case ProximityGameState.Player3Id : return player3TextColour;
+        case ProximityGameState.Player4Id : return player4TextColour;
+        default : return player1TextColour;
+      }
+    }
+
+    private static bool TryGetPlayerIndex(byte playerId , out int index)
+    {
+      if(playerId < ProximityGameState.Player1Id || playerId > ProximityGameState.MaxPlayerCount)
+      {
+        index = StartIndex;
+        return false;
+      }
+
+      index = playerId - IndexOffset;
+      return true;
     }
 
     private static void WarmUpLabel(Label label , string warmUpText , string initialText)
     {
       label.text = warmUpText;
       label.text = initialText;
+    }
+
+    private static Button CreateActionButton(string text , Color backgroundColour , Color textColour , Action onClick)
+    {
+      Button button = new(onClick) { text = text , focusable = false };
+      button.style.height = ActionButtonHeightPixels;
+      button.style.paddingLeft = ActionButtonPaddingHorizontalPixels;
+      button.style.paddingRight = ActionButtonPaddingHorizontalPixels;
+      button.style.fontSize = ActionButtonFontSize;
+      button.style.unityFontStyleAndWeight = FontStyle.Bold;
+      button.style.backgroundColor = new StyleColor(backgroundColour);
+      button.style.color = new StyleColor(textColour);
+      ApplyBorderRadius(button , ActionButtonRadiusPixels);
+      return button;
     }
 
     private static Label CreateLabel(string text , float fontSize , Color colour , FontStyle fontStyle)

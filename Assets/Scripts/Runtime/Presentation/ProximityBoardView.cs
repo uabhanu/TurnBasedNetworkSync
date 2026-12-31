@@ -2,6 +2,7 @@ namespace Runtime.Presentation
 {
   using Obvious.Soap;
   using State;
+  using System;
   using UnityEngine;
   using UnityEngine.UIElements;
 
@@ -9,6 +10,7 @@ namespace Runtime.Presentation
   {
     private const int NoHoveredCellIndex = -1;
     private const int StartIndex = 0;
+    private const byte UnrestrictedLocalSeat = 0;
     private const int UninitialisedUIVersion = -1;
     private const byte WarmUpTileValue = 1;
     private const int ZeroCount = 0;
@@ -60,7 +62,9 @@ namespace Runtime.Presentation
     private bool _hasReceivedState;
     private bool _hasRenderedInitialState;
     private int _hoveredCellIndex = NoHoveredCellIndex;
+    private bool _isInputLocked;
     private ProximityGameState _lastRenderedState;
+    private byte _localControlledSeatId = UnrestrictedLocalSeat;
     private Label _nextTilePreviewLabel;
     private ProximityBoardPresenter _presenter;
     private int _rowCount;
@@ -95,6 +99,8 @@ namespace Runtime.Presentation
     [Header("Layout Options")]
     [SerializeField] private bool showBuiltInNextTileHeader = true;
 
+    public event Action<byte> OnCellSelected;
+
     public ScriptableEventInt CellSelectedEvent{get => cellSelectedEvent; set => cellSelectedEvent = value;}
     public ScriptableEventProximityGameState StateUpdatedEvent{get => stateUpdatedEvent; set => stateUpdatedEvent = value;}
     public int CellCount => _cells != null ? _cells.Length : ZeroCount;
@@ -105,6 +111,22 @@ namespace Runtime.Presentation
     public float HoverBackgroundAlpha => hoverBackgroundAlpha;
     public float HoverTextAlpha => hoverTextAlpha;
     public Color HoleCellColour => holeCellColour;
+    public byte LocalControlledSeatId => _localControlledSeatId;
+    public bool IsInputLocked => _isInputLocked;
+
+    public bool IsLocalTurnInteractive
+    {
+      get
+      {
+        if(_isInputLocked) { return false; }
+
+        if(_hasRenderedInitialState && _lastRenderedState.MatchPhase == MatchPhase.Completed) { return false; }
+
+        if(_localControlledSeatId != UnrestrictedLocalSeat && _hasRenderedInitialState && _lastRenderedState.ActivePlayerId != _localControlledSeatId) { return false; }
+
+        return true;
+      }
+    }
 
     private void Awake()
     {
@@ -141,6 +163,23 @@ namespace Runtime.Presentation
       _presenter = null;
     }
 
+    public void SetLocalControlledSeat(byte seatId)
+    {
+      byte sanitisedSeat = seatId <= ProximityGameState.MaxPlayerCount ? seatId : UnrestrictedLocalSeat;
+      if(_localControlledSeatId == sanitisedSeat) { return; }
+
+      _localControlledSeatId = sanitisedSeat;
+      RefreshHoveredCellPreview();
+    }
+
+    public void SetInputLocked(bool isLocked)
+    {
+      if(_isInputLocked == isLocked) { return; }
+
+      _isInputLocked = isLocked;
+      RefreshHoveredCellPreview();
+    }
+
     public void InitialiseBoard(VisualElement rootContainer)
     {
       if(rootContainer == null) { return; }
@@ -171,7 +210,11 @@ namespace Runtime.Presentation
 
     public void SubmitCellSelection(byte cellIndex)
     {
+      if(!IsLocalTurnInteractive) { return; }
+
       if(_hasRenderedInitialState && cellIndex < ProximityGameState.TotalCells && _lastRenderedState.Owners[cellIndex] == ProximityGameState.HoleOwner) { return; }
+
+      OnCellSelected?.Invoke(cellIndex);
 
       if(cellSelectedEvent != null) { cellSelectedEvent.Raise(cellIndex); }
     }
@@ -180,11 +223,10 @@ namespace Runtime.Presentation
     {
       if(_cells == null || !_hasRenderedInitialState || cellIndex >= ProximityGameState.TotalCells) { return; }
 
-      if(_hoveredCellIndex != NoHoveredCellIndex && _hoveredCellIndex != cellIndex && _lastRenderedState.Owners[_hoveredCellIndex] == ProximityGameState.EmptyOwner) { ApplyCellVisual(_cells[_hoveredCellIndex] , ProximityGameState.EmptyOwner , ProximityGameState.EmptyOwner); }
-
+      ClearHoveredEmptyCellVisual();
       _hoveredCellIndex = cellIndex;
 
-      if(_lastRenderedState.Owners[cellIndex] != ProximityGameState.EmptyOwner) { return; }
+      if(!IsLocalTurnInteractive || _lastRenderedState.Owners[cellIndex] != ProximityGameState.EmptyOwner) { return; }
 
       ApplyHoverPreview(_cells[cellIndex] , _lastRenderedState.ActivePlayerId , _lastRenderedState.NextTileValue);
     }
@@ -193,11 +235,8 @@ namespace Runtime.Presentation
     {
       if(_hoveredCellIndex != cellIndex) { return; }
 
+      ClearHoveredEmptyCellVisual();
       _hoveredCellIndex = NoHoveredCellIndex;
-
-      if(_cells == null || !_hasRenderedInitialState || cellIndex >= ProximityGameState.TotalCells) { return; }
-
-      if(_lastRenderedState.Owners[cellIndex] == ProximityGameState.EmptyOwner) { ApplyCellVisual(_cells[cellIndex] , ProximityGameState.EmptyOwner , ProximityGameState.EmptyOwner); }
     }
 
     public void RenderState(in ProximityGameState state)
@@ -210,7 +249,7 @@ namespace Runtime.Presentation
         return;
       }
 
-      bool hasNextTileOrPlayerChanged = !_hasRenderedInitialState || state.NextTileValue != _lastRenderedState.NextTileValue || state.ActivePlayerId != _lastRenderedState.ActivePlayerId;
+      bool hasNextTileOrPlayerChanged = !_hasRenderedInitialState || state.NextTileValue != _lastRenderedState.NextTileValue || state.ActivePlayerId != _lastRenderedState.ActivePlayerId || state.MatchPhase != _lastRenderedState.MatchPhase;
       bool hasHoveredCellRedrawn = false;
 
       for(int i = StartIndex ; i < ProximityGameState.TotalCells ; i++)
@@ -231,7 +270,11 @@ namespace Runtime.Presentation
       _lastRenderedState = state;
       _hasRenderedInitialState = true;
 
-      if(_hoveredCellIndex != NoHoveredCellIndex && state.Owners[_hoveredCellIndex] == ProximityGameState.EmptyOwner && (hasHoveredCellRedrawn || hasNextTileOrPlayerChanged)) { ApplyHoverPreview(_cells[_hoveredCellIndex] , state.ActivePlayerId , state.NextTileValue); }
+      if(_hoveredCellIndex != NoHoveredCellIndex && state.Owners[_hoveredCellIndex] == ProximityGameState.EmptyOwner && (hasHoveredCellRedrawn || hasNextTileOrPlayerChanged))
+      {
+        if(IsLocalTurnInteractive) { ApplyHoverPreview(_cells[_hoveredCellIndex] , state.ActivePlayerId , state.NextTileValue); }
+        else { ApplyCellVisual(_cells[_hoveredCellIndex] , ProximityGameState.EmptyOwner , ProximityGameState.EmptyOwner); }
+      }
     }
 
     private void HandleUIReload(PanelRenderer renderer , VisualElement rootElement , int version)
@@ -246,6 +289,23 @@ namespace Runtime.Presentation
         ProximityGameState pendingState = _lastRenderedState;
         RenderState(in pendingState);
       }
+    }
+
+    private void ClearHoveredEmptyCellVisual()
+    {
+      if(_cells == null || !_hasRenderedInitialState || _hoveredCellIndex == NoHoveredCellIndex) { return; }
+
+      if(_lastRenderedState.Owners[_hoveredCellIndex] == ProximityGameState.EmptyOwner) { ApplyCellVisual(_cells[_hoveredCellIndex] , ProximityGameState.EmptyOwner , ProximityGameState.EmptyOwner); }
+    }
+
+    private void RefreshHoveredCellPreview()
+    {
+      if(_cells == null || !_hasRenderedInitialState || _hoveredCellIndex == NoHoveredCellIndex) { return; }
+
+      if(_lastRenderedState.Owners[_hoveredCellIndex] != ProximityGameState.EmptyOwner) { return; }
+
+      if(IsLocalTurnInteractive) { ApplyHoverPreview(_cells[_hoveredCellIndex] , _lastRenderedState.ActivePlayerId , _lastRenderedState.NextTileValue); }
+      else { ApplyCellVisual(_cells[_hoveredCellIndex] , ProximityGameState.EmptyOwner , ProximityGameState.EmptyOwner); }
     }
 
     private VisualElement BuildNextTileHeader()
@@ -361,19 +421,19 @@ namespace Runtime.Presentation
         case ProximityGameState.Player2Id :
           backgroundColour = player2Colour;
           textColour = player2TextColour;
-          return;
+        return;
         case ProximityGameState.Player3Id :
           backgroundColour = player3Colour;
           textColour = player3TextColour;
-          return;
+        return;
         case ProximityGameState.Player4Id :
           backgroundColour = player4Colour;
           textColour = player4TextColour;
-          return;
+        return;
         default :
           backgroundColour = player1Colour;
           textColour = player1TextColour;
-          return;
+        return;
       }
     }
 
