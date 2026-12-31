@@ -1,0 +1,769 @@
+namespace Runtime.Presentation
+{
+  using Lobby;
+  using State;
+  using System;
+  using UnityEngine;
+  using UnityEngine.UIElements;
+
+  public sealed class ProximityLobbyView : MonoBehaviour
+  {
+    private const byte BackdropAlpha = 248;
+    private const byte BackdropBlue = 32;
+    private const byte BackdropGreen = 22;
+    private const byte BackdropRed = 18;
+    private const byte CardAlpha = 245;
+    private const byte CardBlue = 30;
+    private const byte CardGreen = 19;
+    private const byte CardRed = 14;
+    private const byte CyanAccentBlue = 255;
+    private const byte CyanAccentGreen = 232;
+    private const byte CyanAccentRed = 116;
+    private const byte DarkTextChannel = 20;
+    private const byte ErrorBlue = 92;
+    private const byte ErrorGreen = 92;
+    private const byte ErrorRed = 244;
+    private const byte FullChannel = 255;
+    private const byte InactiveBorderBlue = 76;
+    private const byte InactiveBorderGreen = 54;
+    private const byte InactiveBorderRed = 42;
+    private const byte MutedButtonBlue = 54;
+    private const byte MutedButtonGreen = 38;
+    private const byte MutedButtonRed = 28;
+    private const byte MutedTextBlue = 192;
+    private const byte MutedTextGreen = 166;
+    private const byte MutedTextRed = 152;
+    private const byte Player1Blue = 53;
+    private const byte Player1Green = 57;
+    private const byte Player1Red = 229;
+    private const byte Player2Blue = 229;
+    private const byte Player2Green = 136;
+    private const byte Player2Red = 30;
+    private const byte Player3Blue = 113;
+    private const byte Player3Green = 204;
+    private const byte Player3Red = 46;
+    private const byte Player4Blue = 15;
+    private const byte Player4Green = 196;
+    private const byte Player4Red = 241;
+    private const byte SuccessBlue = 134;
+    private const byte SuccessGreen = 214;
+    private const byte SuccessRed = 78;
+
+    private const float BorderWidthPixels = 2f;
+    private const float ButtonHeightPixels = 36f;
+    private const float ButtonHorizontalPaddingPixels = 14f;
+    private const float ButtonRadiusPixels = 6f;
+    private const float CardPaddingPixels = 16f;
+    private const float CardRadiusPixels = 10f;
+    private const float ControlFontSize = 13f;
+    private const float FullPercent = 100f;
+    private const float GapMediumPixels = 12f;
+    private const float GapSmallPixels = 8f;
+    private const float HeadingFontSize = 13f;
+    private const float InputWidthPixels = 260f;
+    private const float PanelWidthPixels = 780f;
+    private const float PrimaryButtonHeightPixels = 44f;
+    private const float PrimaryFontSize = 15f;
+    private const float SeatCardHeightPixels = 58f;
+    private const float SeatCardWidthPixels = 172f;
+    private const float SmallButtonWidthPixels = 34f;
+    private const float StatusFontSize = 13f;
+    private const float TitleFontSize = 26f;
+    private const float ZeroPixels = 0f;
+
+    private const int MaxJoinInputLength = 128;
+    private const int SeedTicksShift = 32;
+    private const int StartIndex = 0;
+    private const int UninitialisedUIVersion = -1;
+    private const byte FourPlayers = 4;
+    private const byte ThreePlayers = 3;
+    private const byte TwoPlayers = 2;
+
+    private const string LobbyRootName = "proximity-lobby-root";
+    private const string SeatBadgeAi = "AI BOT";
+    private const string SeatBadgeEmpty = "OPEN";
+    private const string SeatBadgeHuman = "HUMAN";
+    private const string SeatBadgeReady = "READY";
+    private const string TitleText = "PROXIMITY — MATCH SETUP";
+
+    private static readonly Color BackdropColour = new Color32(BackdropRed , BackdropGreen , BackdropBlue , BackdropAlpha);
+    private static readonly Color CardColour = new Color32(CardRed , CardGreen , CardBlue , CardAlpha);
+    private static readonly Color CyanAccentColour = new Color32(CyanAccentRed , CyanAccentGreen , CyanAccentBlue , FullChannel);
+    private static readonly Color DarkTextColour = new Color32(DarkTextChannel , DarkTextChannel , DarkTextChannel , FullChannel);
+    private static readonly Color ErrorColour = new Color32(ErrorRed , ErrorGreen , ErrorBlue , FullChannel);
+    private static readonly Color InactiveBorderColour = new Color32(InactiveBorderRed , InactiveBorderGreen , InactiveBorderBlue , FullChannel);
+    private static readonly Color MutedButtonColour = new Color32(MutedButtonRed , MutedButtonGreen , MutedButtonBlue , FullChannel);
+    private static readonly Color MutedTextColour = new Color32(MutedTextRed , MutedTextGreen , MutedTextBlue , FullChannel);
+    private static readonly Color PrimaryTextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
+    private static readonly Color SuccessColour = new Color32(SuccessRed , SuccessGreen , SuccessBlue , FullChannel);
+
+    private Button _aiFillToggleButton;
+    private LobbySetupController _controller;
+    private Button _copyInviteButton;
+    private Button _createRoomButton;
+    private Button _fourPlayersButton;
+    private VisualElement _holeBoundsRow;
+    private Button _holesToggleButton;
+    private Label _inviteLinkLabel;
+    private bool _isVisible = true;
+    private TextField _joinCodeField;
+    private Button _joinRoomButton;
+    private Button _leaveRoomButton;
+    private VisualElement _lobbyRoot;
+    private Button _maxHolesMinusButton;
+    private Button _maxHolesPlusButton;
+    private Label _maxHolesValueLabel;
+    private Button _minHolesMinusButton;
+    private Button _minHolesPlusButton;
+    private Label _minHolesValueLabel;
+    private Button _onlineModeButton;
+    private VisualElement _onlineSection;
+    private Button _randomTurnsToggleButton;
+    private Button _readyToggleButton;
+    private Label _roomCodeLabel;
+    private VisualElement[] _seatCards;
+    private Label[] _seatRoleLabels;
+    private Label[] _seatTitleLabels;
+    private Button _singlePlayerModeButton;
+    private Button _startMatchButton;
+    private Label _statusLabel;
+    private Button _threePlayersButton;
+    private Button _twoPlayersButton;
+    private int _uiVersion = UninitialisedUIVersion;
+
+    [Header("UI Toolkit Renderer")]
+    [SerializeField] private PanelRenderer panelRenderer;
+
+    [Header("Online Endpoints")]
+    [SerializeField] private string relayBaseUrl = LobbySetupController.DefaultRelayBaseUrl;
+    [SerializeField] private string inviteBaseUrl = LobbySetupController.DefaultInviteBaseUrl;
+
+    public LobbySetupController Controller
+    {
+      get
+      {
+        EnsureController();
+        return _controller;
+      }
+    }
+    
+    public bool IsVisible => _isVisible;
+    public string DisplayedStatusText => _statusLabel != null ? _statusLabel.text : string.Empty;
+    public string DisplayedRoomCodeText => _roomCodeLabel != null ? _roomCodeLabel.text : string.Empty;
+    public string DisplayedInviteLinkText => _inviteLinkLabel != null ? _inviteLinkLabel.text : string.Empty;
+    public string DisplayedStartButtonText => _startMatchButton != null ? _startMatchButton.text : string.Empty;
+    public bool IsStartButtonEnabled => _startMatchButton != null && _startMatchButton.enabledSelf;
+    public bool IsOnlineSectionVisible => _onlineSection != null && _onlineSection.style.display == DisplayStyle.Flex;
+
+    private void Awake()
+    {
+      EnsureController();
+
+      if(panelRenderer == null) { panelRenderer = GetComponent<PanelRenderer>(); }
+
+      if(panelRenderer != null) { panelRenderer.RegisterUIReloadCallback(HandleUIReload); }
+    }
+
+    private void Start()
+    {
+      EnsureController();
+
+      if(!string.IsNullOrWhiteSpace(Application.absoluteURL)) { _controller.TryApplyLaunchInviteUrl(Application.absoluteURL , autoJoinIfBound : _controller.LobbyClient != null); }
+    }
+
+    private void Update() => _controller?.Poll();
+
+    private void OnDestroy()
+    {
+      if(panelRenderer != null) { panelRenderer.UnregisterUIReloadCallback(HandleUIReload); }
+
+      if(_controller != null) { _controller.OnStateChanged -= RefreshView; }
+    }
+
+    public void BindController(LobbySetupController controller)
+    {
+      if(_controller != null) { _controller.OnStateChanged -= RefreshView; }
+
+      _controller = controller ?? new(null , relayBaseUrl , inviteBaseUrl);
+      _controller.OnStateChanged += RefreshView;
+      RefreshView();
+    }
+
+    public void InitialiseLobby(VisualElement rootContainer)
+    {
+      if(rootContainer == null) { return; }
+
+      EnsureController();
+      rootContainer.Clear();
+      rootContainer.pickingMode = PickingMode.Ignore;
+
+      _lobbyRoot = new() { name = LobbyRootName , pickingMode = PickingMode.Position };
+      _lobbyRoot.style.position = Position.Absolute;
+      _lobbyRoot.style.left = ZeroPixels;
+      _lobbyRoot.style.right = ZeroPixels;
+      _lobbyRoot.style.top = ZeroPixels;
+      _lobbyRoot.style.bottom = ZeroPixels;
+      _lobbyRoot.style.width = Length.Percent(FullPercent);
+      _lobbyRoot.style.height = Length.Percent(FullPercent);
+      _lobbyRoot.style.flexDirection = FlexDirection.Column;
+      _lobbyRoot.style.alignItems = Align.Center;
+      _lobbyRoot.style.justifyContent = Justify.Center;
+      _lobbyRoot.style.backgroundColor = new StyleColor(BackdropColour);
+
+      VisualElement panel = new();
+      panel.style.width = PanelWidthPixels;
+      panel.style.flexDirection = FlexDirection.Column;
+      panel.style.backgroundColor = new StyleColor(CardColour);
+      panel.style.paddingTop = CardPaddingPixels;
+      panel.style.paddingBottom = CardPaddingPixels;
+      panel.style.paddingLeft = CardPaddingPixels;
+      panel.style.paddingRight = CardPaddingPixels;
+      ApplyRadius(panel , CardRadiusPixels);
+      ApplyBorder(panel , BorderWidthPixels , InactiveBorderColour);
+
+      Label titleLabel = CreateLabel(TitleText , TitleFontSize , PrimaryTextColour , FontStyle.Bold);
+      titleLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+      titleLabel.style.marginBottom = GapSmallPixels;
+
+      _statusLabel = CreateLabel(string.Empty , StatusFontSize , CyanAccentColour , FontStyle.Bold);
+      _statusLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+      _statusLabel.style.marginBottom = GapMediumPixels;
+
+      panel.Add(titleLabel);
+      panel.Add(_statusLabel);
+      panel.Add(BuildModeSelectorRow());
+      panel.Add(BuildRulesCard());
+      panel.Add(BuildSeatRosterRow());
+      panel.Add(BuildOnlineRoomSection());
+      panel.Add(BuildPrimaryStartFooter());
+
+      _lobbyRoot.Add(panel);
+      rootContainer.Add(_lobbyRoot);
+
+      ApplyVisibility();
+      RefreshView();
+    }
+
+    public void SetVisible(bool visible)
+    {
+      _isVisible = visible;
+      ApplyVisibility();
+    }
+
+    public bool ApplyInviteUrl(string url , bool autoJoinIfBound = true)
+    {
+      EnsureController();
+      bool applied = _controller.TryApplyLaunchInviteUrl(url , autoJoinIfBound);
+      if(applied && _joinCodeField != null) { _joinCodeField.SetValueWithoutNotify(_controller.PendingJoinCode); }
+
+      return applied;
+    }
+
+    public string GetDisplayedSeatRole(byte seatId)
+    {
+      int index = seatId - ProximityGameState.Player1Id;
+      if(_seatRoleLabels == null || index < StartIndex || index >= _seatRoleLabels.Length) { return string.Empty; }
+
+      return _seatRoleLabels[index].text;
+    }
+
+    public void InvokeSelectSinglePlayer() => _controller.SetMode(MatchPlayMode.SinglePlayer);
+
+    public void InvokeSelectOnlineMultiplayer() => _controller.SetMode(MatchPlayMode.OnlineMultiplayer);
+
+    public void InvokeSelectPlayerCount(byte playerCount) => _controller.SetPlayerCount(playerCount);
+
+    public void InvokeToggleAiFill() => _controller.SetFillEmptySeatsWithAi(!_controller.Config.FillEmptySeatsWithAi);
+
+    public void InvokeToggleRandomTurns() => _controller.SetRandomTurns(!_controller.Config.RandomTurns);
+
+    public void InvokeToggleHoles() => _controller.SetEnableHoles(!_controller.Config.EnableHoles);
+
+    public void InvokeCreateRoom(uint seed) => _controller.TryCreateRoom(seed , out _);
+
+    public void InvokeJoinRoom(string codeOrUrl)
+    {
+      if(_joinCodeField != null) { _joinCodeField.SetValueWithoutNotify(codeOrUrl ?? string.Empty); }
+
+      _controller.TryJoinRoom(codeOrUrl);
+    }
+
+    public void InvokeToggleReady() => _controller.TryToggleReady();
+
+    public void InvokeStartMatch(uint seed) => _controller.TryStartMatch(seed);
+
+    private void EnsureController()
+    {
+      if(_controller != null) { return; }
+
+      _controller = new(null , relayBaseUrl , inviteBaseUrl);
+      _controller.OnStateChanged += RefreshView;
+    }
+
+    private void HandleUIReload(PanelRenderer renderer , VisualElement rootElement , int version)
+    {
+      if(version == _uiVersion) { return; }
+
+      _uiVersion = version;
+      InitialiseLobby(rootElement);
+    }
+
+    private VisualElement BuildModeSelectorRow()
+    {
+      VisualElement row = CreateHorizontalRow(GapMediumPixels);
+      row.style.marginBottom = GapMediumPixels;
+
+      _singlePlayerModeButton = CreateActionButton("SINGLE PLAYER" , () => _controller.SetMode(MatchPlayMode.SinglePlayer));
+      _singlePlayerModeButton.style.flexGrow = 1f;
+
+      _onlineModeButton = CreateActionButton("ONLINE MULTIPLAYER" , () => _controller.SetMode(MatchPlayMode.OnlineMultiplayer));
+      _onlineModeButton.style.flexGrow = 1f;
+
+      row.Add(_singlePlayerModeButton);
+      row.Add(_onlineModeButton);
+      return row;
+    }
+
+    private VisualElement BuildRulesCard()
+    {
+      VisualElement card = new();
+      card.style.flexDirection = FlexDirection.Column;
+      card.style.backgroundColor = new StyleColor(BackdropColour);
+      card.style.paddingTop = GapMediumPixels;
+      card.style.paddingBottom = GapMediumPixels;
+      card.style.paddingLeft = GapMediumPixels;
+      card.style.paddingRight = GapMediumPixels;
+      card.style.marginBottom = GapMediumPixels;
+      ApplyRadius(card , ButtonRadiusPixels);
+      ApplyBorder(card , 1f , InactiveBorderColour);
+
+      VisualElement topRow = CreateHorizontalRow(GapSmallPixels);
+      topRow.style.alignItems = Align.Center;
+      topRow.style.justifyContent = Justify.SpaceBetween;
+      topRow.style.marginBottom = GapSmallPixels;
+
+      VisualElement playerCountGroup = CreateHorizontalRow(GapSmallPixels);
+      playerCountGroup.style.alignItems = Align.Center;
+      playerCountGroup.Add(CreateLabel("PLAYERS" , HeadingFontSize , MutedTextColour , FontStyle.Bold));
+
+      _twoPlayersButton = CreateActionButton("2P" , () => _controller.SetPlayerCount(TwoPlayers));
+      _threePlayersButton = CreateActionButton("3P" , () => _controller.SetPlayerCount(ThreePlayers));
+      _fourPlayersButton = CreateActionButton("4P" , () => _controller.SetPlayerCount(FourPlayers));
+      playerCountGroup.Add(_twoPlayersButton);
+      playerCountGroup.Add(_threePlayersButton);
+      playerCountGroup.Add(_fourPlayersButton);
+
+      _aiFillToggleButton = CreateActionButton("AI SEAT-FILL: ON" , InvokeToggleAiFill);
+
+      topRow.Add(playerCountGroup);
+      topRow.Add(_aiFillToggleButton);
+      card.Add(topRow);
+
+      VisualElement rulesRow = CreateHorizontalRow(GapSmallPixels);
+      rulesRow.style.alignItems = Align.Center;
+      rulesRow.style.justifyContent = Justify.SpaceBetween;
+
+      _randomTurnsToggleButton = CreateActionButton("RANDOM TURNS: OFF" , InvokeToggleRandomTurns);
+      _randomTurnsToggleButton.style.flexGrow = 1f;
+
+      _holesToggleButton = CreateActionButton("BOARD HOLES: OFF" , InvokeToggleHoles);
+      _holesToggleButton.style.flexGrow = 1f;
+
+      rulesRow.Add(_randomTurnsToggleButton);
+      rulesRow.Add(_holesToggleButton);
+      card.Add(rulesRow);
+
+      _holeBoundsRow = CreateHorizontalRow(GapMediumPixels);
+      _holeBoundsRow.style.alignItems = Align.Center;
+      _holeBoundsRow.style.justifyContent = Justify.SpaceBetween;
+      _holeBoundsRow.style.marginTop = GapSmallPixels;
+
+      VisualElement minGroup = BuildStepperGroup("MIN HOLES" , out _minHolesMinusButton , out _minHolesValueLabel , out _minHolesPlusButton , () => _controller.StepMinHoleCount(-MatchSetupConfig.HoleStepSize) , () => _controller.StepMinHoleCount(MatchSetupConfig.HoleStepSize));
+      VisualElement maxGroup = BuildStepperGroup("MAX HOLES" , out _maxHolesMinusButton , out _maxHolesValueLabel , out _maxHolesPlusButton , () => _controller.StepMaxHoleCount(-MatchSetupConfig.HoleStepSize) , () => _controller.StepMaxHoleCount(MatchSetupConfig.HoleStepSize));
+
+      _holeBoundsRow.Add(minGroup);
+      _holeBoundsRow.Add(maxGroup);
+      card.Add(_holeBoundsRow);
+
+      return card;
+    }
+
+    private VisualElement BuildStepperGroup(string caption , out Button minusButton , out Label valueLabel , out Button plusButton , Action onMinus , Action onPlus)
+    {
+      VisualElement group = CreateHorizontalRow(GapSmallPixels);
+      group.style.alignItems = Align.Center;
+
+      group.Add(CreateLabel(caption , HeadingFontSize , MutedTextColour , FontStyle.Bold));
+
+      minusButton = CreateActionButton("-" , onMinus);
+      minusButton.style.width = SmallButtonWidthPixels;
+
+      valueLabel = CreateLabel("0" , ControlFontSize , PrimaryTextColour , FontStyle.Bold);
+      valueLabel.style.width = SmallButtonWidthPixels;
+      valueLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+
+      plusButton = CreateActionButton("+" , onPlus);
+      plusButton.style.width = SmallButtonWidthPixels;
+
+      group.Add(minusButton);
+      group.Add(valueLabel);
+      group.Add(plusButton);
+      return group;
+    }
+
+    private VisualElement BuildSeatRosterRow()
+    {
+      VisualElement row = CreateHorizontalRow(GapSmallPixels);
+      row.style.justifyContent = Justify.SpaceBetween;
+      row.style.marginBottom = GapMediumPixels;
+
+      _seatCards = new VisualElement[ProximityGameState.MaxPlayerCount];
+      _seatTitleLabels = new Label[ProximityGameState.MaxPlayerCount];
+      _seatRoleLabels = new Label[ProximityGameState.MaxPlayerCount];
+
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        byte seatId = (byte)(i + ProximityGameState.Player1Id);
+        VisualElement seatCard = new();
+        seatCard.style.width = SeatCardWidthPixels;
+        seatCard.style.height = SeatCardHeightPixels;
+        seatCard.style.flexDirection = FlexDirection.Column;
+        seatCard.style.alignItems = Align.Center;
+        seatCard.style.justifyContent = Justify.Center;
+        seatCard.style.backgroundColor = new StyleColor(BackdropColour);
+        ApplyRadius(seatCard , ButtonRadiusPixels);
+        ApplyBorder(seatCard , BorderWidthPixels , InactiveBorderColour);
+
+        Label title = CreateLabel($"SEAT {seatId}" , HeadingFontSize , GetSeatColour(seatId) , FontStyle.Bold);
+        Label role = CreateLabel(SeatBadgeEmpty , ControlFontSize , PrimaryTextColour , FontStyle.Bold);
+
+        seatCard.Add(title);
+        seatCard.Add(role);
+
+        _seatCards[i] = seatCard;
+        _seatTitleLabels[i] = title;
+        _seatRoleLabels[i] = role;
+        row.Add(seatCard);
+      }
+
+      return row;
+    }
+
+    private VisualElement BuildOnlineRoomSection()
+    {
+      _onlineSection = new();
+      _onlineSection.style.flexDirection = FlexDirection.Column;
+      _onlineSection.style.backgroundColor = new StyleColor(BackdropColour);
+      _onlineSection.style.paddingTop = GapMediumPixels;
+      _onlineSection.style.paddingBottom = GapMediumPixels;
+      _onlineSection.style.paddingLeft = GapMediumPixels;
+      _onlineSection.style.paddingRight = GapMediumPixels;
+      _onlineSection.style.marginBottom = GapMediumPixels;
+      ApplyRadius(_onlineSection , ButtonRadiusPixels);
+      ApplyBorder(_onlineSection , 1f , InactiveBorderColour);
+
+      VisualElement roomActionsRow = CreateHorizontalRow(GapSmallPixels);
+      roomActionsRow.style.alignItems = Align.Center;
+      roomActionsRow.style.marginBottom = GapSmallPixels;
+
+      _createRoomButton = CreateActionButton("CREATE ROOM" , () => _controller.TryCreateRoom(GenerateRuntimeSeed() , out _));
+
+      _joinCodeField = new() { maxLength = MaxJoinInputLength };
+      _joinCodeField.style.width = InputWidthPixels;
+      _joinCodeField.style.height = ButtonHeightPixels;
+      _joinCodeField.value = string.Empty;
+
+      _joinRoomButton = CreateActionButton("JOIN CODE / LINK" , () => _controller.TryJoinRoom(_joinCodeField.value));
+
+      roomActionsRow.Add(_createRoomButton);
+      roomActionsRow.Add(_joinCodeField);
+      roomActionsRow.Add(_joinRoomButton);
+      _onlineSection.Add(roomActionsRow);
+
+      VisualElement inviteRow = CreateHorizontalRow(GapSmallPixels);
+      inviteRow.style.alignItems = Align.Center;
+      inviteRow.style.justifyContent = Justify.SpaceBetween;
+      inviteRow.style.marginBottom = GapSmallPixels;
+
+      _roomCodeLabel = CreateLabel("ROOM: —" , ControlFontSize , CyanAccentColour , FontStyle.Bold);
+      _inviteLinkLabel = CreateLabel(string.Empty , HeadingFontSize , MutedTextColour , FontStyle.Normal);
+      _inviteLinkLabel.style.flexGrow = 1f;
+      _inviteLinkLabel.style.overflow = Overflow.Hidden;
+
+      _copyInviteButton = CreateActionButton("COPY INVITE" , HandleCopyInviteClicked);
+
+      inviteRow.Add(_roomCodeLabel);
+      inviteRow.Add(_inviteLinkLabel);
+      inviteRow.Add(_copyInviteButton);
+      _onlineSection.Add(inviteRow);
+
+      VisualElement readyRow = CreateHorizontalRow(GapSmallPixels);
+      readyRow.style.justifyContent = Justify.SpaceBetween;
+
+      _readyToggleButton = CreateActionButton("MARK READY" , InvokeToggleReady);
+      _readyToggleButton.style.flexGrow = 1f;
+
+      _leaveRoomButton = CreateActionButton("LEAVE ROOM" , () => _controller.LeaveRoom());
+
+      readyRow.Add(_readyToggleButton);
+      readyRow.Add(_leaveRoomButton);
+      _onlineSection.Add(readyRow);
+
+      return _onlineSection;
+    }
+
+    private VisualElement BuildPrimaryStartFooter()
+    {
+      _startMatchButton = CreateActionButton("START MATCH" , () => _controller.TryStartMatch(GenerateRuntimeSeed()));
+      _startMatchButton.style.height = PrimaryButtonHeightPixels;
+      _startMatchButton.style.fontSize = PrimaryFontSize;
+      return _startMatchButton;
+    }
+
+    private void RefreshView()
+    {
+      if(_lobbyRoot == null || _controller == null) { return; }
+
+      MatchSetupConfig config = _controller.Config;
+      bool isOnline = config.Mode == MatchPlayMode.OnlineMultiplayer;
+      bool inRoom = _controller.HasJoinedOnlineRoom;
+      bool canEditRules = !inRoom || _controller.IsOnlineHost;
+
+      _statusLabel.text = _controller.StatusMessage;
+      _statusLabel.style.color = new StyleColor(_controller.LastError != LobbyErrorCode.None ? ErrorColour : CyanAccentColour);
+
+      ApplyToggleVisual(_singlePlayerModeButton , !isOnline);
+      ApplyToggleVisual(_onlineModeButton , isOnline);
+
+      byte activePlayers = _controller.EffectivePlayerCount;
+      ApplyToggleVisual(_twoPlayersButton , activePlayers == TwoPlayers);
+      ApplyToggleVisual(_threePlayersButton , activePlayers == ThreePlayers);
+      ApplyToggleVisual(_fourPlayersButton , activePlayers == FourPlayers);
+      _twoPlayersButton.SetEnabled(!inRoom);
+      _threePlayersButton.SetEnabled(!inRoom);
+      _fourPlayersButton.SetEnabled(!inRoom);
+
+      bool aiFillActive = !isOnline || config.FillEmptySeatsWithAi;
+      _aiFillToggleButton.text = aiFillActive ? "AI SEAT-FILL: ON" : "AI SEAT-FILL: OFF";
+      ApplyToggleVisual(_aiFillToggleButton , aiFillActive);
+      _aiFillToggleButton.SetEnabled(isOnline && canEditRules);
+
+      _randomTurnsToggleButton.text = config.RandomTurns ? "RANDOM TURNS: ON" : "RANDOM TURNS: OFF";
+      ApplyToggleVisual(_randomTurnsToggleButton , config.RandomTurns);
+      _randomTurnsToggleButton.SetEnabled(canEditRules);
+
+      _holesToggleButton.text = config.EnableHoles ? "BOARD HOLES: ON" : "BOARD HOLES: OFF";
+      ApplyToggleVisual(_holesToggleButton , config.EnableHoles);
+      _holesToggleButton.SetEnabled(canEditRules);
+
+      _holeBoundsRow.style.display = config.EnableHoles ? DisplayStyle.Flex : DisplayStyle.None;
+      _minHolesValueLabel.text = HudNumberTextCache.GetIntegerLabel(config.MinHoleCount);
+      _maxHolesValueLabel.text = HudNumberTextCache.GetIntegerLabel(config.MaxHoleCount);
+      _minHolesMinusButton.SetEnabled(canEditRules && config.MinHoleCount > 0);
+      _minHolesPlusButton.SetEnabled(canEditRules && config.MinHoleCount < MatchSetupConfig.MaxSelectableHoles);
+      _maxHolesMinusButton.SetEnabled(canEditRules && config.MaxHoleCount > 0);
+      _maxHolesPlusButton.SetEnabled(canEditRules && config.MaxHoleCount < MatchSetupConfig.MaxSelectableHoles);
+
+      RefreshSeatCards(activePlayers , isOnline , inRoom);
+
+      _onlineSection.style.display = isOnline ? DisplayStyle.Flex : DisplayStyle.None;
+      if(isOnline)
+      {
+        bool hasRoomCode = !string.IsNullOrEmpty(_controller.ActiveRoomCode);
+        _roomCodeLabel.text = hasRoomCode ? $"ROOM: {_controller.ActiveRoomCode}" : "ROOM: —";
+        _inviteLinkLabel.text = _controller.InviteUrl;
+        _copyInviteButton.SetEnabled(!string.IsNullOrEmpty(_controller.InviteUrl));
+
+        _createRoomButton.SetEnabled(!inRoom);
+        _joinCodeField.SetEnabled(!inRoom);
+        _joinRoomButton.SetEnabled(!inRoom);
+
+        _readyToggleButton.text = _controller.LocalReady ? "READY ✓" : "MARK READY";
+        ApplyToggleVisual(_readyToggleButton , _controller.LocalReady);
+        _readyToggleButton.SetEnabled(inRoom && _controller.RoomPhase == LobbyRoomPhase.WaitingForPlayers);
+        _leaveRoomButton.SetEnabled(_controller.IsInOnlineRoomFlow);
+      }
+
+      if(!isOnline)
+      {
+        _startMatchButton.text = "START SINGLE PLAYER";
+        _startMatchButton.SetEnabled(true);
+        ApplyPrimaryButtonVisual(_startMatchButton , enabled : true);
+      }
+      else if(!inRoom)
+      {
+        _startMatchButton.text = "CREATE OR JOIN A ROOM FIRST";
+        _startMatchButton.SetEnabled(false);
+        ApplyPrimaryButtonVisual(_startMatchButton , enabled : false);
+      }
+      else if(!_controller.IsOnlineHost)
+      {
+        _startMatchButton.text = "WAITING FOR HOST...";
+        _startMatchButton.SetEnabled(false);
+        ApplyPrimaryButtonVisual(_startMatchButton , enabled : false);
+      }
+      else
+      {
+        bool canStart = _controller.CanHostStartMatch;
+        _startMatchButton.text = canStart ? "HOST START MATCH" : "WAITING FOR READY PLAYERS";
+        _startMatchButton.SetEnabled(canStart);
+        ApplyPrimaryButtonVisual(_startMatchButton , enabled : canStart);
+      }
+    }
+
+    private void RefreshSeatCards(byte activePlayerCount , bool isOnline , bool inRoom)
+    {
+      RoomSeatRoster roster = _controller.Roster;
+
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        byte seatId = (byte)(i + ProximityGameState.Player1Id);
+        bool seatActive = seatId <= activePlayerCount;
+        _seatCards[i].style.display = seatActive ? DisplayStyle.Flex : DisplayStyle.None;
+        if(!seatActive) { continue; }
+
+        LobbySeatOccupancy occupancy = _controller.GetSeatOccupancy(seatId);
+        bool isLocalSeat = !isOnline ? seatId == ProximityGameState.Player1Id : inRoom && seatId == _controller.LocalSeatId;
+        bool isHostSeat = inRoom && seatId == roster.HostPeerId;
+
+        if(isHostSeat && isLocalSeat) { _seatTitleLabels[i].text = $"SEAT {seatId} (YOU / HOST)"; }
+        else if(isLocalSeat) { _seatTitleLabels[i].text = $"SEAT {seatId} (YOU)"; }
+        else if(isHostSeat) { _seatTitleLabels[i].text = $"SEAT {seatId} (HOST)"; }
+        else { _seatTitleLabels[i].text = $"SEAT {seatId}"; }
+
+        switch(occupancy)
+        {
+          case LobbySeatOccupancy.HumanReady :
+            _seatRoleLabels[i].text = SeatBadgeReady;
+            _seatRoleLabels[i].style.color = new StyleColor(SuccessColour);
+            ApplyBorderColour(_seatCards[i] , GetSeatColour(seatId));
+          break;
+          case LobbySeatOccupancy.Human :
+            _seatRoleLabels[i].text = SeatBadgeHuman;
+            _seatRoleLabels[i].style.color = new StyleColor(PrimaryTextColour);
+            ApplyBorderColour(_seatCards[i] , GetSeatColour(seatId));
+          break;
+          case LobbySeatOccupancy.Ai :
+            _seatRoleLabels[i].text = SeatBadgeAi;
+            _seatRoleLabels[i].style.color = new StyleColor(CyanAccentColour);
+            ApplyBorderColour(_seatCards[i] , CyanAccentColour);
+          break;
+          default :
+            _seatRoleLabels[i].text = SeatBadgeEmpty;
+            _seatRoleLabels[i].style.color = new StyleColor(MutedTextColour);
+            ApplyBorderColour(_seatCards[i] , InactiveBorderColour);
+          break;
+        }
+      }
+    }
+
+    private void HandleCopyInviteClicked()
+    {
+      if(string.IsNullOrEmpty(_controller.InviteUrl)) { return; }
+
+      GUIUtility.systemCopyBuffer = _controller.InviteUrl;
+      if(_statusLabel != null) { _statusLabel.text = "Invite link copied to clipboard."; }
+    }
+
+    private void ApplyVisibility()
+    {
+      if(_lobbyRoot == null) { return; }
+
+      _lobbyRoot.style.display = _isVisible ? DisplayStyle.Flex : DisplayStyle.None;
+    }
+
+    private void ApplyToggleVisual(Button button , bool isActive)
+    {
+      button.style.backgroundColor = new StyleColor(isActive ? CyanAccentColour : MutedButtonColour);
+      button.style.color = new StyleColor(isActive ? DarkTextColour : PrimaryTextColour);
+      ApplyBorderColour(button , isActive ? CyanAccentColour : InactiveBorderColour);
+    }
+
+    private void ApplyPrimaryButtonVisual(Button button , bool enabled)
+    {
+      button.style.backgroundColor = new StyleColor(enabled ? SuccessColour : MutedButtonColour);
+      button.style.color = new StyleColor(enabled ? DarkTextColour : MutedTextColour);
+      ApplyBorderColour(button , enabled ? SuccessColour : InactiveBorderColour);
+    }
+
+    private Button CreateActionButton(string label , Action onClick)
+    {
+      Button button = new(onClick) { text = label , focusable = false };
+      button.style.height = ButtonHeightPixels;
+      button.style.paddingLeft = ButtonHorizontalPaddingPixels;
+      button.style.paddingRight = ButtonHorizontalPaddingPixels;
+      button.style.fontSize = ControlFontSize;
+      button.style.unityFontStyleAndWeight = FontStyle.Bold;
+      button.style.backgroundColor = new StyleColor(MutedButtonColour);
+      button.style.color = new StyleColor(PrimaryTextColour);
+      ApplyRadius(button , ButtonRadiusPixels);
+      ApplyBorder(button , 1f , InactiveBorderColour);
+      return button;
+    }
+
+    private static Color GetSeatColour(byte seatId)
+    {
+      switch(seatId)
+      {
+        case ProximityGameState.Player2Id : return new Color32(Player2Red , Player2Green , Player2Blue , FullChannel);
+        case ProximityGameState.Player3Id : return new Color32(Player3Red , Player3Green , Player3Blue , FullChannel);
+        case ProximityGameState.Player4Id : return new Color32(Player4Red , Player4Green , Player4Blue , FullChannel);
+        default : return new Color32(Player1Red , Player1Green , Player1Blue , FullChannel);
+      }
+    }
+
+    private static VisualElement CreateHorizontalRow(float gapPixels)
+    {
+      VisualElement row = new();
+      row.style.flexDirection = FlexDirection.Row;
+      row.style.columnGap = gapPixels;
+      return row;
+    }
+
+    private static Label CreateLabel(string text , float fontSize , Color colour , FontStyle fontStyle)
+    {
+      Label label = new(text) { pickingMode = PickingMode.Ignore };
+      label.style.fontSize = fontSize;
+      label.style.color = new StyleColor(colour);
+      label.style.unityFontStyleAndWeight = fontStyle;
+      label.style.marginLeft = ZeroPixels;
+      label.style.marginRight = ZeroPixels;
+      label.style.marginTop = ZeroPixels;
+      label.style.marginBottom = ZeroPixels;
+      return label;
+    }
+
+    private static void ApplyRadius(VisualElement element , float radius)
+    {
+      element.style.borderTopLeftRadius = radius;
+      element.style.borderTopRightRadius = radius;
+      element.style.borderBottomLeftRadius = radius;
+      element.style.borderBottomRightRadius = radius;
+    }
+
+    private static void ApplyBorder(VisualElement element , float width , Color colour)
+    {
+      element.style.borderLeftWidth = width;
+      element.style.borderRightWidth = width;
+      element.style.borderTopWidth = width;
+      element.style.borderBottomWidth = width;
+      ApplyBorderColour(element , colour);
+    }
+
+    private static void ApplyBorderColour(VisualElement element , Color colour)
+    {
+      StyleColor styleColour = new(colour);
+      element.style.borderLeftColor = styleColour;
+      element.style.borderRightColor = styleColour;
+      element.style.borderTopColor = styleColour;
+      element.style.borderBottomColor = styleColour;
+    }
+
+    private static uint GenerateRuntimeSeed()
+    {
+      long ticks = DateTime.UtcNow.Ticks;
+      uint mixed = (uint)(ticks ^ (ticks >> SeedTicksShift));
+      return mixed == 0u ? 1u : mixed;
+    }
+  }
+}

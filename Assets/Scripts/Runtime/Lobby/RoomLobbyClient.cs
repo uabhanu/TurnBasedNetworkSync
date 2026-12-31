@@ -34,6 +34,7 @@ namespace Runtime.Lobby
     public bool HasReceivedMatchHandshake => _hasReceivedMatchHandshake;
     public MatchHandshakePacket ReceivedMatchHandshake => _receivedMatchHandshake;
     public bool IsSocketConnected => _socketClient.IsConnected;
+    public IWebSocketClient SocketClient => _socketClient;
 
     public RoomLobbyClient(IWebSocketClient socketClient)
     {
