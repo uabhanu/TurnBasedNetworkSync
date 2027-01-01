@@ -37,6 +37,22 @@ namespace Runtime.Presentation
     private const float CardHeaderMarginBottomPixels = 6f;
     private const float CardPaddingHorizontalPixels = 12f;
     private const float CardPaddingVerticalPixels = 8f;
+    private const float CompactActionButtonHeightPixels = 40f;
+    private const float CompactBarGapPixels = 4f;
+    private const float CompactCardPaddingHorizontalPixels = 6f;
+    private const float CompactCardPaddingVerticalPixels = 5f;
+    private const float CompactDiagnosticsPaddingHorizontalPixels = 10f;
+    private const float CompactDiagnosticsPaddingVerticalPixels = 6f;
+    private const float CompactDiagnosticsValueFontSize = 14f;
+    private const float CompactHudHorizontalPaddingPixels = 8f;
+    private const float CompactHudVerticalPaddingPixels = 8f;
+    private const float CompactNextTileBadgeFontSize = 18f;
+    private const float CompactNextTileBadgeSizePixels = 36f;
+    private const float CompactNextTileCardWidthPixels = 84f;
+    private const float CompactPlayerScoreFontSize = 18f;
+    private const float CompactPlayerTitleFontSize = 11f;
+    private const float CompactStatCaptionFontSize = 8f;
+    private const float CompactStatValueFontSize = 12f;
     private const float DiagnosticsBorderWidthPixels = 1f;
     private const float DiagnosticsCaptionFontSize = 11f;
     private const float DiagnosticsPaddingHorizontalPixels = 20f;
@@ -53,6 +69,7 @@ namespace Runtime.Presentation
     private const float NextTileCardWidthPixels = 136f;
     private const float PlayerScoreFontSize = 24f;
     private const float PlayerTitleFontSize = 15f;
+    private const float ResultsCardMaxWidthPercent = 94f;
     private const float ResultsCardPaddingPixels = 20f;
     private const float ResultsCardWidthPixels = 460f;
     private const float ResultsHeadlineFontSize = 26f;
@@ -145,21 +162,30 @@ namespace Runtime.Presentation
     private static readonly Color SuccessColour = new Color32(SuccessRed , SuccessGreen , SuccessBlue , FullChannel);
 
     private byte _aiSeatMask;
+    private SafeAreaInsets _appliedSafeAreaInsets;
     private Label[] _buffsLabels;
     private Label[] _capturesLabels;
+    private VisualElement _diagnosticsBar;
     private bool _hasReceivedDiagnostics;
     private bool _hasReceivedState;
     private bool _hasRenderedInitialDiagnostics;
     private bool _hasRenderedInitialState;
+    private VisualElement _hudRoot;
+    private bool _isCompactLayout;
     private bool _isHudInitialised;
     private bool _isRematchAvailable = true;
     private NetworkDiagnosticsSnapshot _lastRenderedDiagnostics;
     private byte _lastRenderedPlayerCount = TwoPlayersCount;
     private ProximityGameState _lastRenderedState;
+    private Rect _lastSafeArea;
+    private int _lastScreenHeight;
+    private int _lastScreenWidth;
     private VisualElement _leftPlayersGroup;
     private SessionLifecycleState _lifecycleState = SessionLifecycleState.Inactive;
+    private Button _lobbyButton;
     private byte _localSeatId;
     private Label[] _lossesLabels;
+    private VisualElement _nextTileCard;
     private Label _nextTilePreviewLabel;
     private VisualElement[] _playerCards;
     private ProximityHudPresenter _presenter;
@@ -172,9 +198,11 @@ namespace Runtime.Presentation
     private Button _returnToLobbyButton;
     private VisualElement _rightPlayersGroup;
     private Label _rollbackCountLabel;
+    private VisualElement _scoreboardBar;
     private Label[] _scoreLabels;
     private Label _simulatedRttLabel;
     private Label _simulationTickLabel;
+    private Label[] _statCaptionLabels;
     private VisualElement _statusBanner;
     private Label _statusBannerLabel;
     private Label[] _titleLabels;
@@ -226,6 +254,8 @@ namespace Runtime.Presentation
     public bool IsMatchResultsVisible => _resultsOverlay != null && _resultsOverlay.style.display == DisplayStyle.Flex;
     public string DisplayedResultsHeadlineText => _resultsHeadlineLabel != null ? _resultsHeadlineLabel.text : string.Empty;
     public bool IsRematchButtonEnabled => _rematchButton != null && _rematchButton.enabledSelf && _rematchButton.style.display == DisplayStyle.Flex;
+    public bool IsCompactLayout => _isCompactLayout;
+    public SafeAreaInsets AppliedSafeAreaInsets => _appliedSafeAreaInsets;
 
     private void Awake()
     {
@@ -238,10 +268,18 @@ namespace Runtime.Presentation
 
     private void OnDisable() { UnbindPresenter(); }
 
+    private void Update()
+    {
+      if(_hudRoot == null) { return; }
+
+      if(HasScreenViewportChanged()) { RefreshViewportLayoutFromElement(); }
+    }
+
     private void OnDestroy()
     {
       if(panelRenderer != null) { panelRenderer.UnregisterUIReloadCallback(HandleUIReload); }
 
+      ReleaseHudRoot();
       UnbindPresenter();
     }
 
@@ -308,35 +346,38 @@ namespace Runtime.Presentation
     {
       if(rootContainer == null) { return; }
 
+      ReleaseHudRoot();
       rootContainer.Clear();
       rootContainer.pickingMode = PickingMode.Ignore;
 
-      VisualElement hudRoot = new() { name = HudRootName , pickingMode = PickingMode.Ignore };
-      hudRoot.style.position = Position.Absolute;
-      hudRoot.style.left = ZeroPixels;
-      hudRoot.style.right = ZeroPixels;
-      hudRoot.style.top = ZeroPixels;
-      hudRoot.style.bottom = ZeroPixels;
-      hudRoot.style.width = Length.Percent(FullPercent);
-      hudRoot.style.height = Length.Percent(FullPercent);
-      hudRoot.style.flexDirection = FlexDirection.Column;
-      hudRoot.style.justifyContent = Justify.SpaceBetween;
-      hudRoot.style.alignItems = Align.Center;
-      hudRoot.style.paddingTop = HudVerticalPaddingPixels;
-      hudRoot.style.paddingBottom = HudVerticalPaddingPixels;
-      hudRoot.style.paddingLeft = HudHorizontalPaddingPixels;
-      hudRoot.style.paddingRight = HudHorizontalPaddingPixels;
+      _hudRoot = new() { name = HudRootName , pickingMode = PickingMode.Ignore };
+      _hudRoot.style.position = Position.Absolute;
+      _hudRoot.style.left = ZeroPixels;
+      _hudRoot.style.right = ZeroPixels;
+      _hudRoot.style.top = ZeroPixels;
+      _hudRoot.style.bottom = ZeroPixels;
+      _hudRoot.style.width = Length.Percent(FullPercent);
+      _hudRoot.style.height = Length.Percent(FullPercent);
+      _hudRoot.style.flexDirection = FlexDirection.Column;
+      _hudRoot.style.justifyContent = Justify.SpaceBetween;
+      _hudRoot.style.alignItems = Align.Center;
+      _hudRoot.style.paddingTop = HudVerticalPaddingPixels;
+      _hudRoot.style.paddingBottom = HudVerticalPaddingPixels;
+      _hudRoot.style.paddingLeft = HudHorizontalPaddingPixels;
+      _hudRoot.style.paddingRight = HudHorizontalPaddingPixels;
+      _hudRoot.RegisterCallback<GeometryChangedEvent>(HandleRootGeometryChanged);
 
       VisualElement topColumn = new() { pickingMode = PickingMode.Ignore };
+      topColumn.style.width = Length.Percent(FullPercent);
       topColumn.style.flexDirection = FlexDirection.Column;
       topColumn.style.alignItems = Align.Center;
       topColumn.Add(BuildScoreboardBar());
       topColumn.Add(BuildStatusBanner());
 
-      hudRoot.Add(topColumn);
-      hudRoot.Add(BuildDiagnosticsBar());
-      hudRoot.Add(BuildMatchResultsOverlay());
-      rootContainer.Add(hudRoot);
+      _hudRoot.Add(topColumn);
+      _hudRoot.Add(BuildDiagnosticsBar());
+      _hudRoot.Add(BuildMatchResultsOverlay());
+      rootContainer.Add(_hudRoot);
 
       WarmUpLabels();
       ApplySeatTitles();
@@ -346,6 +387,95 @@ namespace Runtime.Presentation
       _isHudInitialised = true;
       _hasRenderedInitialState = false;
       _hasRenderedInitialDiagnostics = false;
+      RefreshViewportLayoutFromElement();
+    }
+
+    public void ApplyViewportLayout(float panelWidth , float panelHeight , Rect safeArea , int screenWidth , int screenHeight)
+    {
+      _lastSafeArea = safeArea;
+      _lastScreenWidth = screenWidth;
+      _lastScreenHeight = screenHeight;
+
+      if(_hudRoot == null || !_isHudInitialised) { return; }
+
+      ViewportLayoutMetrics viewport = ResponsiveLayoutCalculator.ComputeViewportMetrics(panelWidth , panelHeight , safeArea , screenWidth , screenHeight);
+      _appliedSafeAreaInsets = viewport.SafeArea;
+      _isCompactLayout = viewport.IsCompact;
+
+      float horizontalPad = viewport.IsCompact ? CompactHudHorizontalPaddingPixels : HudHorizontalPaddingPixels;
+      float verticalPad = viewport.IsCompact ? CompactHudVerticalPaddingPixels : HudVerticalPaddingPixels;
+
+      _hudRoot.style.paddingLeft = viewport.SafeArea.Left + horizontalPad;
+      _hudRoot.style.paddingRight = viewport.SafeArea.Right + horizontalPad;
+      _hudRoot.style.paddingTop = viewport.SafeArea.Top + verticalPad;
+      _hudRoot.style.paddingBottom = viewport.SafeArea.Bottom + verticalPad;
+
+      if(_resultsOverlay != null)
+      {
+        _resultsOverlay.style.paddingLeft = viewport.SafeArea.Left + horizontalPad;
+        _resultsOverlay.style.paddingRight = viewport.SafeArea.Right + horizontalPad;
+        _resultsOverlay.style.paddingTop = viewport.SafeArea.Top + verticalPad;
+        _resultsOverlay.style.paddingBottom = viewport.SafeArea.Bottom + verticalPad;
+      }
+
+      float barGap = viewport.IsCompact ? CompactBarGapPixels : BarGapPixels;
+      _scoreboardBar.style.columnGap = barGap;
+      _leftPlayersGroup.style.columnGap = barGap;
+      _rightPlayersGroup.style.columnGap = barGap;
+
+      float cardPadH = viewport.IsCompact ? CompactCardPaddingHorizontalPixels : CardPaddingHorizontalPixels;
+      float cardPadV = viewport.IsCompact ? CompactCardPaddingVerticalPixels : CardPaddingVerticalPixels;
+      float titleFont = viewport.IsCompact ? CompactPlayerTitleFontSize : PlayerTitleFontSize;
+      float scoreFont = viewport.IsCompact ? CompactPlayerScoreFontSize : PlayerScoreFontSize;
+      float statValueFont = viewport.IsCompact ? CompactStatValueFontSize : StatValueFontSize;
+      float statCaptionFont = viewport.IsCompact ? CompactStatCaptionFontSize : StatCaptionFontSize;
+
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        _playerCards[i].style.paddingLeft = cardPadH;
+        _playerCards[i].style.paddingRight = cardPadH;
+        _playerCards[i].style.paddingTop = cardPadV;
+        _playerCards[i].style.paddingBottom = cardPadV;
+        _titleLabels[i].style.fontSize = titleFont;
+        _scoreLabels[i].style.fontSize = scoreFont;
+        _buffsLabels[i].style.fontSize = statValueFont;
+        _capturesLabels[i].style.fontSize = statValueFont;
+        _lossesLabels[i].style.fontSize = statValueFont;
+      }
+
+      if(_statCaptionLabels != null)
+      {
+        for(int i = StartIndex ; i < _statCaptionLabels.Length ; i++) { _statCaptionLabels[i].style.fontSize = statCaptionFont; }
+      }
+
+      _nextTileCard.style.width = viewport.IsCompact ? CompactNextTileCardWidthPixels : NextTileCardWidthPixels;
+      _nextTileCard.style.paddingLeft = cardPadH;
+      _nextTileCard.style.paddingRight = cardPadH;
+      _nextTileCard.style.paddingTop = cardPadV;
+      _nextTileCard.style.paddingBottom = cardPadV;
+
+      float badgeSize = viewport.IsCompact ? CompactNextTileBadgeSizePixels : NextTileBadgeSizePixels;
+      _nextTilePreviewLabel.style.width = badgeSize;
+      _nextTilePreviewLabel.style.height = badgeSize;
+      _nextTilePreviewLabel.style.fontSize = viewport.IsCompact ? CompactNextTileBadgeFontSize : NextTileBadgeFontSize;
+
+      float diagPadH = viewport.IsCompact ? CompactDiagnosticsPaddingHorizontalPixels : DiagnosticsPaddingHorizontalPixels;
+      float diagPadV = viewport.IsCompact ? CompactDiagnosticsPaddingVerticalPixels : DiagnosticsPaddingVerticalPixels;
+      float diagValueFont = viewport.IsCompact ? CompactDiagnosticsValueFontSize : DiagnosticsValueFontSize;
+      _diagnosticsBar.style.paddingLeft = diagPadH;
+      _diagnosticsBar.style.paddingRight = diagPadH;
+      _diagnosticsBar.style.paddingTop = diagPadV;
+      _diagnosticsBar.style.paddingBottom = diagPadV;
+      _simulationTickLabel.style.fontSize = diagValueFont;
+      _simulatedRttLabel.style.fontSize = diagValueFont;
+      _rollbackCountLabel.style.fontSize = diagValueFont;
+
+      float buttonHeight = viewport.IsCompact ? CompactActionButtonHeightPixels : ActionButtonHeightPixels;
+      if(_lobbyButton != null) { _lobbyButton.style.height = buttonHeight; }
+
+      if(_rematchButton != null) { _rematchButton.style.height = buttonHeight; }
+
+      if(_returnToLobbyButton != null) { _returnToLobbyButton.style.height = buttonHeight; }
     }
 
     public void RenderGameState(in ProximityGameState state)
@@ -426,14 +556,34 @@ namespace Runtime.Presentation
       }
     }
 
+    private void HandleRootGeometryChanged(GeometryChangedEvent _) => RefreshViewportLayoutFromElement();
+
+    private bool HasScreenViewportChanged() => Screen.width != _lastScreenWidth || Screen.height != _lastScreenHeight || Screen.safeArea != _lastSafeArea;
+
+    private void RefreshViewportLayoutFromElement()
+    {
+      if(_hudRoot == null) { return; }
+
+      ApplyViewportLayout(_hudRoot.resolvedStyle.width , _hudRoot.resolvedStyle.height , Screen.safeArea , Screen.width , Screen.height);
+    }
+
+    private void ReleaseHudRoot()
+    {
+      if(_hudRoot == null) { return; }
+
+      _hudRoot.UnregisterCallback<GeometryChangedEvent>(HandleRootGeometryChanged);
+      _hudRoot = null;
+    }
+
     private VisualElement BuildScoreboardBar()
     {
-      VisualElement bar = new() { name = ScoreboardBarName , pickingMode = PickingMode.Ignore };
-      bar.style.width = BarWidthPixels;
-      bar.style.flexDirection = FlexDirection.Row;
-      bar.style.alignItems = Align.Stretch;
-      bar.style.justifyContent = Justify.SpaceBetween;
-      bar.style.columnGap = BarGapPixels;
+      _scoreboardBar = new() { name = ScoreboardBarName , pickingMode = PickingMode.Ignore };
+      _scoreboardBar.style.width = Length.Percent(FullPercent);
+      _scoreboardBar.style.maxWidth = BarWidthPixels;
+      _scoreboardBar.style.flexDirection = FlexDirection.Row;
+      _scoreboardBar.style.alignItems = Align.Stretch;
+      _scoreboardBar.style.justifyContent = Justify.SpaceBetween;
+      _scoreboardBar.style.columnGap = BarGapPixels;
 
       _playerCards = new VisualElement[ProximityGameState.MaxPlayerCount];
       _titleLabels = new Label[ProximityGameState.MaxPlayerCount];
@@ -441,11 +591,13 @@ namespace Runtime.Presentation
       _buffsLabels = new Label[ProximityGameState.MaxPlayerCount];
       _capturesLabels = new Label[ProximityGameState.MaxPlayerCount];
       _lossesLabels = new Label[ProximityGameState.MaxPlayerCount];
+      _statCaptionLabels = new Label[ProximityGameState.MaxPlayerCount * ThreePlayersCount];
 
+      int captionWriteIndex = StartIndex;
       for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
       {
         byte playerId = (byte)(i + IndexOffset);
-        _playerCards[i] = BuildPlayerCard(DefaultPlayerTitles[i] , GetPlayerAccentColour(playerId) , out _titleLabels[i] , out _scoreLabels[i] , out _buffsLabels[i] , out _capturesLabels[i] , out _lossesLabels[i]);
+        _playerCards[i] = BuildPlayerCard(DefaultPlayerTitles[i] , GetPlayerAccentColour(playerId) , out _titleLabels[i] , out _scoreLabels[i] , out _buffsLabels[i] , out _capturesLabels[i] , out _lossesLabels[i] , _statCaptionLabels , ref captionWriteIndex);
       }
 
       _leftPlayersGroup = new() { pickingMode = PickingMode.Ignore };
@@ -468,13 +620,13 @@ namespace Runtime.Presentation
       _playerCards[ThreePlayersCount].style.display = DisplayStyle.None;
       _lastRenderedPlayerCount = TwoPlayersCount;
 
-      bar.Add(_leftPlayersGroup);
-      bar.Add(BuildNextTileCard());
-      bar.Add(_rightPlayersGroup);
-      return bar;
+      _scoreboardBar.Add(_leftPlayersGroup);
+      _scoreboardBar.Add(BuildNextTileCard());
+      _scoreboardBar.Add(_rightPlayersGroup);
+      return _scoreboardBar;
     }
 
-    private VisualElement BuildPlayerCard(string playerTitle , Color accentColour , out Label titleLabel , out Label scoreLabel , out Label buffsLabel , out Label capturesLabel , out Label lossesLabel)
+    private VisualElement BuildPlayerCard(string playerTitle , Color accentColour , out Label titleLabel , out Label scoreLabel , out Label buffsLabel , out Label capturesLabel , out Label lossesLabel , Label[] statCaptions , ref int captionWriteIndex)
     {
       VisualElement card = new() { pickingMode = PickingMode.Ignore };
       card.style.flexGrow = 1f;
@@ -505,22 +657,22 @@ namespace Runtime.Presentation
       statsRow.style.justifyContent = Justify.SpaceBetween;
       statsRow.style.alignItems = Align.Center;
 
-      statsRow.Add(BuildStatColumn(BuffUpsCaptionText , out buffsLabel));
-      statsRow.Add(BuildStatColumn(CapturesCaptionText , out capturesLabel));
-      statsRow.Add(BuildStatColumn(LossesCaptionText , out lossesLabel));
+      statsRow.Add(BuildStatColumn(BuffUpsCaptionText , out statCaptions[captionWriteIndex++] , out buffsLabel));
+      statsRow.Add(BuildStatColumn(CapturesCaptionText , out statCaptions[captionWriteIndex++] , out capturesLabel));
+      statsRow.Add(BuildStatColumn(LossesCaptionText , out statCaptions[captionWriteIndex++] , out lossesLabel));
 
       card.Add(headerRow);
       card.Add(statsRow);
       return card;
     }
 
-    private VisualElement BuildStatColumn(string caption , out Label valueLabel)
+    private VisualElement BuildStatColumn(string caption , out Label captionLabel , out Label valueLabel)
     {
       VisualElement column = new() { pickingMode = PickingMode.Ignore };
       column.style.flexDirection = FlexDirection.Column;
       column.style.alignItems = Align.Center;
 
-      Label captionLabel = CreateLabel(caption , StatCaptionFontSize , mutedTextColour , FontStyle.Bold);
+      captionLabel = CreateLabel(caption , StatCaptionFontSize , mutedTextColour , FontStyle.Bold);
       valueLabel = CreateLabel(string.Empty , StatValueFontSize , primaryTextColour , FontStyle.Bold);
 
       column.Add(captionLabel);
@@ -530,19 +682,19 @@ namespace Runtime.Presentation
 
     private VisualElement BuildNextTileCard()
     {
-      VisualElement card = new() { pickingMode = PickingMode.Ignore };
-      card.style.width = NextTileCardWidthPixels;
-      card.style.flexShrink = ZeroPixels;
-      card.style.flexDirection = FlexDirection.Column;
-      card.style.alignItems = Align.Center;
-      card.style.justifyContent = Justify.Center;
-      card.style.backgroundColor = new StyleColor(cardBackgroundColour);
-      card.style.paddingTop = CardPaddingVerticalPixels;
-      card.style.paddingBottom = CardPaddingVerticalPixels;
-      card.style.paddingLeft = CardPaddingHorizontalPixels;
-      card.style.paddingRight = CardPaddingHorizontalPixels;
-      ApplyBorderRadius(card , CardCornerRadiusPixels);
-      ApplyBorder(card , CardBorderWidthPixels , inactiveBorderColour);
+      _nextTileCard = new() { pickingMode = PickingMode.Ignore };
+      _nextTileCard.style.width = NextTileCardWidthPixels;
+      _nextTileCard.style.flexShrink = ZeroPixels;
+      _nextTileCard.style.flexDirection = FlexDirection.Column;
+      _nextTileCard.style.alignItems = Align.Center;
+      _nextTileCard.style.justifyContent = Justify.Center;
+      _nextTileCard.style.backgroundColor = new StyleColor(cardBackgroundColour);
+      _nextTileCard.style.paddingTop = CardPaddingVerticalPixels;
+      _nextTileCard.style.paddingBottom = CardPaddingVerticalPixels;
+      _nextTileCard.style.paddingLeft = CardPaddingHorizontalPixels;
+      _nextTileCard.style.paddingRight = CardPaddingHorizontalPixels;
+      ApplyBorderRadius(_nextTileCard , CardCornerRadiusPixels);
+      ApplyBorder(_nextTileCard , CardBorderWidthPixels , inactiveBorderColour);
 
       Label captionLabel = CreateLabel(NextTileCaptionText , NextTileCaptionFontSize , mutedTextColour , FontStyle.Bold);
 
@@ -556,10 +708,10 @@ namespace Runtime.Presentation
 
       _turnIndicatorLabel = CreateLabel(string.Empty , TurnIndicatorFontSize , player1Colour , FontStyle.Bold);
 
-      card.Add(captionLabel);
-      card.Add(_nextTilePreviewLabel);
-      card.Add(_turnIndicatorLabel);
-      return card;
+      _nextTileCard.Add(captionLabel);
+      _nextTileCard.Add(_nextTilePreviewLabel);
+      _nextTileCard.Add(_turnIndicatorLabel);
+      return _nextTileCard;
     }
 
     private VisualElement BuildStatusBanner()
@@ -582,26 +734,29 @@ namespace Runtime.Presentation
 
     private VisualElement BuildDiagnosticsBar()
     {
-      VisualElement bar = new() { name = DiagnosticsBarName , pickingMode = PickingMode.Ignore };
-      bar.style.width = BarWidthPixels;
-      bar.style.flexDirection = FlexDirection.Row;
-      bar.style.alignItems = Align.Center;
-      bar.style.justifyContent = Justify.SpaceAround;
-      bar.style.backgroundColor = new StyleColor(cardBackgroundColour);
-      bar.style.paddingTop = DiagnosticsPaddingVerticalPixels;
-      bar.style.paddingBottom = DiagnosticsPaddingVerticalPixels;
-      bar.style.paddingLeft = DiagnosticsPaddingHorizontalPixels;
-      bar.style.paddingRight = DiagnosticsPaddingHorizontalPixels;
-      ApplyBorderRadius(bar , CardCornerRadiusPixels);
-      ApplyBorder(bar , DiagnosticsBorderWidthPixels , inactiveBorderColour);
+      _diagnosticsBar = new() { name = DiagnosticsBarName , pickingMode = PickingMode.Ignore };
+      _diagnosticsBar.style.width = Length.Percent(FullPercent);
+      _diagnosticsBar.style.maxWidth = BarWidthPixels;
+      _diagnosticsBar.style.flexDirection = FlexDirection.Row;
+      _diagnosticsBar.style.flexWrap = Wrap.Wrap;
+      _diagnosticsBar.style.alignItems = Align.Center;
+      _diagnosticsBar.style.justifyContent = Justify.SpaceAround;
+      _diagnosticsBar.style.rowGap = CompactBarGapPixels;
+      _diagnosticsBar.style.backgroundColor = new StyleColor(cardBackgroundColour);
+      _diagnosticsBar.style.paddingTop = DiagnosticsPaddingVerticalPixels;
+      _diagnosticsBar.style.paddingBottom = DiagnosticsPaddingVerticalPixels;
+      _diagnosticsBar.style.paddingLeft = DiagnosticsPaddingHorizontalPixels;
+      _diagnosticsBar.style.paddingRight = DiagnosticsPaddingHorizontalPixels;
+      ApplyBorderRadius(_diagnosticsBar , CardCornerRadiusPixels);
+      ApplyBorder(_diagnosticsBar , DiagnosticsBorderWidthPixels , inactiveBorderColour);
 
-      bar.Add(BuildDiagnosticColumn(SimulationTickCaptionText , out _simulationTickLabel));
-      bar.Add(BuildDiagnosticColumn(SimulatedRttCaptionText , out _simulatedRttLabel));
-      bar.Add(BuildDiagnosticColumn(RollbackCountCaptionText , out _rollbackCountLabel));
+      _diagnosticsBar.Add(BuildDiagnosticColumn(SimulationTickCaptionText , out _simulationTickLabel));
+      _diagnosticsBar.Add(BuildDiagnosticColumn(SimulatedRttCaptionText , out _simulatedRttLabel));
+      _diagnosticsBar.Add(BuildDiagnosticColumn(RollbackCountCaptionText , out _rollbackCountLabel));
 
-      Button lobbyButton = CreateActionButton(LobbyButtonText , MutedButtonColour , primaryTextColour , InvokeReturnToLobbyClick);
-      bar.Add(lobbyButton);
-      return bar;
+      _lobbyButton = CreateActionButton(LobbyButtonText , MutedButtonColour , primaryTextColour , InvokeReturnToLobbyClick);
+      _diagnosticsBar.Add(_lobbyButton);
+      return _diagnosticsBar;
     }
 
     private VisualElement BuildDiagnosticColumn(string caption , out Label valueLabel)
@@ -632,7 +787,8 @@ namespace Runtime.Presentation
       _resultsOverlay.style.display = DisplayStyle.None;
 
       VisualElement card = new();
-      card.style.width = ResultsCardWidthPixels;
+      card.style.width = Length.Percent(ResultsCardMaxWidthPercent);
+      card.style.maxWidth = ResultsCardWidthPixels;
       card.style.flexDirection = FlexDirection.Column;
       card.style.alignItems = Align.Stretch;
       card.style.backgroundColor = new StyleColor(cardBackgroundColour);
@@ -675,8 +831,10 @@ namespace Runtime.Presentation
 
       VisualElement buttonRow = new();
       buttonRow.style.flexDirection = FlexDirection.Row;
+      buttonRow.style.flexWrap = Wrap.Wrap;
       buttonRow.style.justifyContent = Justify.SpaceBetween;
       buttonRow.style.columnGap = BarGapPixels;
+      buttonRow.style.rowGap = BarGapPixels;
       buttonRow.style.marginTop = ResultsCardPaddingPixels;
 
       _rematchButton = CreateActionButton(RematchButtonText , SuccessColour , DarkTextColour , InvokeRematchClick);
@@ -751,23 +909,23 @@ namespace Runtime.Presentation
         case SessionLifecycleState.Paused :
           bannerText = BannerPausedText;
           accentColour = BannerAmberColour;
-          break;
+        break;
         case SessionLifecycleState.Reconnecting :
           bannerText = BannerReconnectingText;
           accentColour = BannerAmberColour;
-          break;
+        break;
         case SessionLifecycleState.ReclaimingSeat :
           bannerText = BannerReclaimingText;
           accentColour = diagnosticsValueColour;
-          break;
+        break;
         case SessionLifecycleState.AwaitingResync :
           bannerText = BannerAwaitingResyncText;
           accentColour = diagnosticsValueColour;
-          break;
+        break;
         case SessionLifecycleState.Failed :
           bannerText = BannerFailedText;
           accentColour = BannerErrorColour;
-          break;
+        break;
         default :
           _statusBanner.style.display = DisplayStyle.None;
           _statusBannerLabel.text = string.Empty;
