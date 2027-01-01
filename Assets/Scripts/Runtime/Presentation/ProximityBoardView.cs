@@ -18,6 +18,10 @@ namespace Runtime.Presentation
 
     private const float BoardFramePaddingPixels = 6f;
     private const float BoardFrameRadiusPixels = 8f;
+    private const float CompactHeaderFontSize = 15f;
+    private const float CompactHeaderSpacingPixels = 10f;
+    private const float CompactPreviewFontSize = 20f;
+    private const float CompactPreviewSizePixels = 44f;
     private const float DefaultHoverBackgroundAlpha = 0.45f;
     private const float DefaultHoverTextAlpha = 0.75f;
     private const float FullPercent = 100f;
@@ -29,6 +33,7 @@ namespace Runtime.Presentation
     private const float PreviewFontSize = 26f;
     private const float PreviewRadiusPixels = 6f;
     private const float PreviewSizePixels = 60f;
+    private const float ZeroPixels = 0f;
 
     private const byte BackdropBlue = 32;
     private const byte BackdropGreen = 22;
@@ -58,20 +63,29 @@ namespace Runtime.Presentation
     private const string BoardRootName = "proximity-board-root";
     private const string NextTileCaptionText = "NEXT TILE";
 
+    private int _armedTouchCellIndex = NoHoveredCellIndex;
     private VisualElement _boardGridElement;
     private ProximityCellElement[] _cells;
+    private BoardLayoutMetrics _currentBoardLayout = ResponsiveLayoutCalculator.DefaultBoardLayout;
+    private ViewportLayoutMetrics _currentViewportMetrics;
     private bool _hasReceivedState;
     private bool _hasRenderedInitialState;
+    private Label _headerCaptionLabel;
+    private VisualElement _headerRow;
     private int _hoveredCellIndex = NoHoveredCellIndex;
     private bool _isInputLocked;
     private int _lastNotifiedLocalHoverIndex = NoHoveredCellIndex;
     private ProximityGameState _lastRenderedState;
+    private Rect _lastSafeArea;
+    private int _lastScreenHeight;
+    private int _lastScreenWidth;
     private byte _localControlledSeatId = UnrestrictedLocalSeat;
     private Label _nextTilePreviewLabel;
     private ProximityBoardPresenter _presenter;
     private int _remoteHoveredCellIndex = NoHoveredCellIndex;
     private byte _remoteHoveredPlayerId = ProximityGameState.EmptyOwner;
     private int _rowCount;
+    private VisualElement _screenWrapper;
     private int _uiVersion = UninitialisedUIVersion;
 
     [Header("UI Toolkit Renderer")]
@@ -100,8 +114,9 @@ namespace Runtime.Presentation
     [SerializeField , Range(MinAlpha , MaxAlpha)] private float hoverBackgroundAlpha = DefaultHoverBackgroundAlpha;
     [SerializeField , Range(MinAlpha , MaxAlpha)] private float hoverTextAlpha = DefaultHoverTextAlpha;
 
-    [Header("Layout Options")]
+    [Header("Input & Layout Options")]
     [SerializeField] private bool showBuiltInNextTileHeader = true;
+    [SerializeField] private bool requireTouchConfirmation = true;
 
     public event Action<byte> OnCellSelected;
     public event Action<int> OnLocalHoverChanged;
@@ -120,6 +135,11 @@ namespace Runtime.Presentation
     public bool IsInputLocked => _isInputLocked;
     public int RemoteHoveredCellIndex => _remoteHoveredCellIndex;
     public byte RemoteHoveredPlayerId => _remoteHoveredPlayerId;
+    public bool RequireTouchConfirmation{get => requireTouchConfirmation; set => requireTouchConfirmation = value;}
+    public int ArmedTouchCellIndex => _armedTouchCellIndex;
+    public float CurrentCellSizePixels => _currentBoardLayout.CellSizePixels;
+    public ViewportLayoutMetrics CurrentViewportMetrics => _currentViewportMetrics;
+    public BoardLayoutMetrics CurrentBoardLayout => _currentBoardLayout;
 
     public bool IsLocalTurnInteractive
     {
@@ -146,11 +166,19 @@ namespace Runtime.Presentation
 
     private void OnDisable() { UnbindPresenter(); }
 
+    private void Update()
+    {
+      if(_screenWrapper == null) { return; }
+
+      if(HasScreenViewportChanged()) { RefreshViewportLayoutFromElement(); }
+    }
+
     private void OnDestroy()
     {
       if(panelRenderer != null) { panelRenderer.UnregisterUIReloadCallback(HandleUIReload); }
 
       UnbindPresenter();
+      ReleaseBoardRoot();
       ReleaseCells();
     }
 
@@ -179,6 +207,8 @@ namespace Runtime.Presentation
 
       if(_remoteHoveredCellIndex != NoHoveredCellIndex && _localControlledSeatId != UnrestrictedLocalSeat && _remoteHoveredPlayerId == _localControlledSeatId) { ClearRemoteHoverPreview(); }
 
+      if(!IsLocalTurnInteractive) { ClearTouchSelectionInternal(); }
+
       RefreshHoveredCellPreview();
     }
 
@@ -187,6 +217,8 @@ namespace Runtime.Presentation
       if(_isInputLocked == isLocked) { return; }
 
       _isInputLocked = isLocked;
+      if(_isInputLocked) { ClearTouchSelectionInternal(); }
+
       RefreshHoveredCellPreview();
     }
 
@@ -194,29 +226,75 @@ namespace Runtime.Presentation
     {
       if(rootContainer == null) { return; }
 
+      ReleaseBoardRoot();
       ReleaseCells();
       rootContainer.Clear();
 
       _rowCount = ProximityGameState.TotalCells / ProximityGameState.Columns;
       _cells = new ProximityCellElement[ProximityGameState.TotalCells];
+      _armedTouchCellIndex = NoHoveredCellIndex;
       _hoveredCellIndex = NoHoveredCellIndex;
       _lastNotifiedLocalHoverIndex = NoHoveredCellIndex;
       _remoteHoveredCellIndex = NoHoveredCellIndex;
       _remoteHoveredPlayerId = ProximityGameState.EmptyOwner;
+      _currentBoardLayout = ResponsiveLayoutCalculator.DefaultBoardLayout;
+      _currentViewportMetrics = default;
 
-      VisualElement screenWrapper = new() { name = BoardRootName };
-      screenWrapper.style.width = Length.Percent(FullPercent);
-      screenWrapper.style.height = Length.Percent(FullPercent);
-      screenWrapper.style.flexDirection = FlexDirection.Column;
-      screenWrapper.style.alignItems = Align.Center;
-      screenWrapper.style.justifyContent = Justify.Center;
-      screenWrapper.style.backgroundColor = new StyleColor(backdropColour);
+      _screenWrapper = new() { name = BoardRootName };
+      _screenWrapper.style.width = Length.Percent(FullPercent);
+      _screenWrapper.style.height = Length.Percent(FullPercent);
+      _screenWrapper.style.flexDirection = FlexDirection.Column;
+      _screenWrapper.style.alignItems = Align.Center;
+      _screenWrapper.style.justifyContent = Justify.Center;
+      _screenWrapper.style.backgroundColor = new StyleColor(backdropColour);
+      _screenWrapper.RegisterCallback<GeometryChangedEvent>(HandleRootGeometryChanged);
+      _screenWrapper.RegisterCallback<PointerDownEvent>(HandleBackdropPointerDown);
 
-      screenWrapper.Add(BuildNextTileHeader());
-      screenWrapper.Add(BuildBoardGrid());
+      _screenWrapper.Add(BuildNextTileHeader());
+      _screenWrapper.Add(BuildBoardGrid());
 
-      rootContainer.Add(screenWrapper);
+      rootContainer.Add(_screenWrapper);
       _hasRenderedInitialState = false;
+      RefreshViewportLayoutFromElement();
+    }
+
+    public void ApplyViewportLayout(float panelWidth , float panelHeight , Rect safeArea , int screenWidth , int screenHeight)
+    {
+      _lastSafeArea = safeArea;
+      _lastScreenWidth = screenWidth;
+      _lastScreenHeight = screenHeight;
+
+      if(_screenWrapper == null || _boardGridElement == null || _cells == null) { return; }
+
+      ViewportLayoutMetrics viewport = ResponsiveLayoutCalculator.ComputeViewportMetrics(panelWidth , panelHeight , safeArea , screenWidth , screenHeight);
+      BoardLayoutMetrics boardLayout = ResponsiveLayoutCalculator.ComputeBoardLayout(in viewport , ProximityGameState.Columns , _rowCount , showBuiltInNextTileHeader);
+
+      _currentViewportMetrics = viewport;
+      _currentBoardLayout = boardLayout;
+
+      _screenWrapper.style.paddingLeft = viewport.SafeArea.Left + boardLayout.HorizontalPaddingPixels;
+      _screenWrapper.style.paddingRight = viewport.SafeArea.Right + boardLayout.HorizontalPaddingPixels;
+      _screenWrapper.style.paddingTop = viewport.SafeArea.Top + (showBuiltInNextTileHeader ? ZeroPixels : boardLayout.ReservedTopPixels);
+      _screenWrapper.style.paddingBottom = viewport.SafeArea.Bottom + boardLayout.ReservedBottomPixels;
+
+      _boardGridElement.style.paddingLeft = boardLayout.BoardFramePaddingPixels;
+      _boardGridElement.style.paddingRight = boardLayout.BoardFramePaddingPixels;
+      _boardGridElement.style.paddingTop = boardLayout.BoardFramePaddingPixels;
+      _boardGridElement.style.paddingBottom = boardLayout.BoardFramePaddingPixels;
+
+      if(_headerRow != null) { _headerRow.style.marginBottom = viewport.IsCompact ? CompactHeaderSpacingPixels : HeaderSpacingPixels; }
+
+      if(_headerCaptionLabel != null) { _headerCaptionLabel.style.fontSize = viewport.IsCompact ? CompactHeaderFontSize : HeaderFontSize; }
+
+      if(_nextTilePreviewLabel != null)
+      {
+        float previewSize = viewport.IsCompact ? CompactPreviewSizePixels : PreviewSizePixels;
+        _nextTilePreviewLabel.style.width = previewSize;
+        _nextTilePreviewLabel.style.height = previewSize;
+        _nextTilePreviewLabel.style.fontSize = viewport.IsCompact ? CompactPreviewFontSize : PreviewFontSize;
+      }
+
+      for(int i = StartIndex ; i < _cells.Length ; i++) { _cells[i].ApplyMetrics(boardLayout.CellSizePixels , boardLayout.CellHalfGapPixels , boardLayout.CellFontSizePixels , boardLayout.CellCornerRadiusPixels); }
     }
 
     public ProximityCellElement GetCell(int index) { return _cells[index]; }
@@ -227,15 +305,66 @@ namespace Runtime.Presentation
 
       if(_hasRenderedInitialState && cellIndex < ProximityGameState.TotalCells && _lastRenderedState.Owners[cellIndex] == ProximityGameState.HoleOwner) { return; }
 
+      ClearTouchSelectionInternal();
       OnCellSelected?.Invoke(cellIndex);
 
       if(cellSelectedEvent != null) { cellSelectedEvent.Raise(cellIndex); }
+    }
+
+    public void HandleTouchCellTap(byte cellIndex)
+    {
+      if(_cells == null || !_hasRenderedInitialState || cellIndex >= ProximityGameState.TotalCells) { return; }
+
+      if(!IsLocalTurnInteractive)
+      {
+        ClearTouchSelection();
+        return;
+      }
+
+      if(_lastRenderedState.Owners[cellIndex] != ProximityGameState.EmptyOwner)
+      {
+        ClearTouchSelection();
+        return;
+      }
+
+      if(!requireTouchConfirmation || _armedTouchCellIndex == cellIndex)
+      {
+        SubmitCellSelection(cellIndex);
+        return;
+      }
+
+      int previousHoveredCellIndex = _hoveredCellIndex;
+      ClearTouchArmedBorderOnly();
+
+      _armedTouchCellIndex = cellIndex;
+      _hoveredCellIndex = cellIndex;
+
+      if(previousHoveredCellIndex != NoHoveredCellIndex && previousHoveredCellIndex != _hoveredCellIndex) { ApplyUnoccupiedCellVisual(previousHoveredCellIndex); }
+
+      ApplyUnoccupiedCellVisual(_hoveredCellIndex);
+      GetPlayerPalette(_lastRenderedState.ActivePlayerId , out Color accentBackground , out _);
+      _cells[cellIndex].SetTouchArmed(true , accentBackground);
+      NotifyLocalHoverIfChanged(GetEffectiveLocalHoverIndex());
+    }
+
+    public void ClearTouchSelection()
+    {
+      if(_armedTouchCellIndex == NoHoveredCellIndex) { return; }
+
+      int previousArmedIndex = _armedTouchCellIndex;
+      ClearTouchArmedBorderOnly();
+
+      if(_hoveredCellIndex == previousArmedIndex) { _hoveredCellIndex = NoHoveredCellIndex; }
+
+      ApplyUnoccupiedCellVisual(previousArmedIndex);
+      NotifyLocalHoverIfChanged(GetEffectiveLocalHoverIndex());
     }
 
     public void HandleCellHoverEnter(byte cellIndex)
     {
       if(_cells == null || !_hasRenderedInitialState || cellIndex >= ProximityGameState.TotalCells) { return; }
 
+      ClearTouchArmedBorderOnly();
       int previousHoveredCellIndex = _hoveredCellIndex;
       _hoveredCellIndex = cellIndex;
 
@@ -249,6 +378,7 @@ namespace Runtime.Presentation
     {
       if(_hoveredCellIndex != cellIndex) { return; }
 
+      ClearTouchArmedBorderOnly();
       int previousHoveredCellIndex = _hoveredCellIndex;
       _hoveredCellIndex = NoHoveredCellIndex;
       ApplyUnoccupiedCellVisual(previousHoveredCellIndex);
@@ -313,6 +443,15 @@ namespace Runtime.Presentation
       _lastRenderedState = state;
       _hasRenderedInitialState = true;
 
+      if(_armedTouchCellIndex != NoHoveredCellIndex && (!IsLocalTurnInteractive || hasNextTileOrPlayerChanged || state.Owners[_armedTouchCellIndex] != ProximityGameState.EmptyOwner))
+      {
+        int staleArmedIndex = _armedTouchCellIndex;
+        ClearTouchArmedBorderOnly();
+        if(_hoveredCellIndex == staleArmedIndex) { _hoveredCellIndex = NoHoveredCellIndex; }
+
+        ApplyUnoccupiedCellVisual(staleArmedIndex);
+      }
+
       if(_remoteHoveredCellIndex != NoHoveredCellIndex)
       {
         if(!IsRemoteHoverValidForCurrentState())
@@ -342,6 +481,46 @@ namespace Runtime.Presentation
         ProximityGameState pendingState = _lastRenderedState;
         RenderState(in pendingState);
       }
+    }
+
+    private void HandleRootGeometryChanged(GeometryChangedEvent _) => RefreshViewportLayoutFromElement();
+
+    private void HandleBackdropPointerDown(PointerDownEvent evt)
+    {
+      if(_armedTouchCellIndex == NoHoveredCellIndex) { return; }
+
+      if(evt.target is ProximityCellElement) { return; }
+
+      ClearTouchSelection();
+    }
+
+    private bool HasScreenViewportChanged() => Screen.width != _lastScreenWidth || Screen.height != _lastScreenHeight || Screen.safeArea != _lastSafeArea;
+
+    private void RefreshViewportLayoutFromElement()
+    {
+      if(_screenWrapper == null) { return; }
+
+      float panelWidth = _screenWrapper.resolvedStyle.width;
+      float panelHeight = _screenWrapper.resolvedStyle.height;
+      ApplyViewportLayout(panelWidth , panelHeight , Screen.safeArea , Screen.width , Screen.height);
+    }
+
+    private void ClearTouchArmedBorderOnly()
+    {
+      if(_armedTouchCellIndex != NoHoveredCellIndex && _cells != null && _armedTouchCellIndex < _cells.Length) { _cells[_armedTouchCellIndex].SetTouchArmed(false , Color.clear); }
+
+      _armedTouchCellIndex = NoHoveredCellIndex;
+    }
+
+    private void ClearTouchSelectionInternal()
+    {
+      if(_armedTouchCellIndex == NoHoveredCellIndex) { return; }
+
+      int previousArmedIndex = _armedTouchCellIndex;
+      ClearTouchArmedBorderOnly();
+      if(_hoveredCellIndex == previousArmedIndex) { _hoveredCellIndex = NoHoveredCellIndex; }
+
+      ApplyUnoccupiedCellVisual(previousArmedIndex);
     }
 
     private bool IsRemoteHoverValidForCurrentState()
@@ -402,16 +581,16 @@ namespace Runtime.Presentation
 
     private VisualElement BuildNextTileHeader()
     {
-      VisualElement headerRow = new();
-      headerRow.style.flexDirection = FlexDirection.Row;
-      headerRow.style.alignItems = Align.Center;
-      headerRow.style.marginBottom = HeaderSpacingPixels;
+      _headerRow = new();
+      _headerRow.style.flexDirection = FlexDirection.Row;
+      _headerRow.style.alignItems = Align.Center;
+      _headerRow.style.marginBottom = HeaderSpacingPixels;
 
-      Label captionLabel = new(NextTileCaptionText);
-      captionLabel.style.color = new StyleColor(player2TextColour);
-      captionLabel.style.fontSize = HeaderFontSize;
-      captionLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-      captionLabel.style.marginRight = HeaderLabelMarginRightPixels;
+      _headerCaptionLabel = new(NextTileCaptionText);
+      _headerCaptionLabel.style.color = new StyleColor(player2TextColour);
+      _headerCaptionLabel.style.fontSize = HeaderFontSize;
+      _headerCaptionLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+      _headerCaptionLabel.style.marginRight = HeaderLabelMarginRightPixels;
 
       _nextTilePreviewLabel = new();
       _nextTilePreviewLabel.style.width = PreviewSizePixels;
@@ -427,18 +606,19 @@ namespace Runtime.Presentation
       ApplyNextTilePreview(ProximityGameState.Player1Id , WarmUpTileValue);
       ApplyNextTilePreview(ProximityGameState.Player1Id , ProximityGameState.EmptyOwner);
 
-      headerRow.Add(captionLabel);
-      headerRow.Add(_nextTilePreviewLabel);
+      _headerRow.Add(_headerCaptionLabel);
+      _headerRow.Add(_nextTilePreviewLabel);
 
-      if(!showBuiltInNextTileHeader) { headerRow.style.display = DisplayStyle.None; }
+      if(!showBuiltInNextTileHeader) { _headerRow.style.display = DisplayStyle.None; }
 
-      return headerRow;
+      return _headerRow;
     }
 
     private VisualElement BuildBoardGrid()
     {
       _boardGridElement = new() { name = BoardGridName };
       _boardGridElement.style.flexDirection = FlexDirection.Column;
+      _boardGridElement.style.flexShrink = ZeroPixels;
       _boardGridElement.style.backgroundColor = new StyleColor(boardFrameColour);
       _boardGridElement.style.paddingLeft = BoardFramePaddingPixels;
       _boardGridElement.style.paddingRight = BoardFramePaddingPixels;
@@ -453,6 +633,8 @@ namespace Runtime.Presentation
       {
         VisualElement rowElement = new();
         rowElement.style.flexDirection = FlexDirection.Row;
+        rowElement.style.flexShrink = ZeroPixels;
+        rowElement.style.alignItems = Align.Center;
 
         for(int col = StartIndex ; col < ProximityGameState.Columns ; col++)
         {
@@ -527,6 +709,15 @@ namespace Runtime.Presentation
           textColour = player1TextColour;
           return;
       }
+    }
+
+    private void ReleaseBoardRoot()
+    {
+      if(_screenWrapper == null) { return; }
+
+      _screenWrapper.UnregisterCallback<GeometryChangedEvent>(HandleRootGeometryChanged);
+      _screenWrapper.UnregisterCallback<PointerDownEvent>(HandleBackdropPointerDown);
+      _screenWrapper = null;
     }
 
     private void ReleaseCells()

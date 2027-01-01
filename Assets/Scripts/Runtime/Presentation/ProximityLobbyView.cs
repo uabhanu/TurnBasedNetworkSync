@@ -27,6 +27,9 @@ namespace Runtime.Presentation
     private const byte InactiveBorderBlue = 76;
     private const byte InactiveBorderGreen = 54;
     private const byte InactiveBorderRed = 42;
+    private const byte InputBackgroundBlue = 44;
+    private const byte InputBackgroundGreen = 30;
+    private const byte InputBackgroundRed = 22;
     private const byte MutedButtonBlue = 54;
     private const byte MutedButtonGreen = 38;
     private const byte MutedButtonRed = 28;
@@ -55,19 +58,26 @@ namespace Runtime.Presentation
     private const float ButtonRadiusPixels = 6f;
     private const float CardPaddingPixels = 16f;
     private const float CardRadiusPixels = 10f;
+    private const float CompactButtonHeightPixels = 42f;
+    private const float CompactCardPaddingPixels = 12f;
+    private const float CompactOuterMarginPixels = 8f;
+    private const float CompactTitleFontSize = 20f;
     private const float ControlFontSize = 13f;
+    private const float DesktopOuterMarginPixels = 16f;
     private const float FullPercent = 100f;
     private const float GapMediumPixels = 12f;
     private const float GapSmallPixels = 8f;
     private const float HeadingFontSize = 13f;
-    private const float InputWidthPixels = 260f;
+    private const float InputHorizontalPaddingPixels = 10f;
+    private const float InputMinWidthPixels = 160f;
     private const float PanelWidthPixels = 780f;
     private const float PrimaryButtonHeightPixels = 44f;
     private const float PrimaryFontSize = 15f;
     private const float SeatCardHeightPixels = 58f;
-    private const float SeatCardWidthPixels = 172f;
-    private const float SmallButtonWidthPixels = 34f;
+    private const float SeatCardMinWidthPixels = 128f;
+    private const float SmallButtonWidthPixels = 36f;
     private const float StatusFontSize = 13f;
+    private const float ThinBorderWidthPixels = 1f;
     private const float TitleFontSize = 26f;
     private const float ZeroPixels = 0f;
 
@@ -79,11 +89,16 @@ namespace Runtime.Presentation
     private const byte ThreePlayers = 3;
     private const byte TwoPlayers = 2;
 
+    private const string ClipboardEmptyStatusText = "Clipboard is empty — copy a room code or invite link first.";
+    private const string ClipboardPastedStatusText = "Pasted room code / link — tap JOIN to connect.";
+    private const string InviteCopiedStatusText = "Invite link copied to clipboard.";
     private const string LobbyRootName = "proximity-lobby-root";
+    private const string PasteButtonText = "PASTE";
     private const string SeatBadgeAi = "AI BOT";
     private const string SeatBadgeEmpty = "OPEN";
     private const string SeatBadgeHuman = "HUMAN";
     private const string SeatBadgeReady = "READY";
+    private const string TextInputElementName = "unity-text-input";
     private const string TitleText = "PROXIMITY — MATCH SETUP";
 
     private static readonly Color BackdropColour = new Color32(BackdropRed , BackdropGreen , BackdropBlue , BackdropAlpha);
@@ -92,12 +107,15 @@ namespace Runtime.Presentation
     private static readonly Color DarkTextColour = new Color32(DarkTextChannel , DarkTextChannel , DarkTextChannel , FullChannel);
     private static readonly Color ErrorColour = new Color32(ErrorRed , ErrorGreen , ErrorBlue , FullChannel);
     private static readonly Color InactiveBorderColour = new Color32(InactiveBorderRed , InactiveBorderGreen , InactiveBorderBlue , FullChannel);
+    private static readonly Color InputBackgroundColour = new Color32(InputBackgroundRed , InputBackgroundGreen , InputBackgroundBlue , FullChannel);
     private static readonly Color MutedButtonColour = new Color32(MutedButtonRed , MutedButtonGreen , MutedButtonBlue , FullChannel);
     private static readonly Color MutedTextColour = new Color32(MutedTextRed , MutedTextGreen , MutedTextBlue , FullChannel);
     private static readonly Color PrimaryTextColour = new Color32(FullChannel , FullChannel , FullChannel , FullChannel);
     private static readonly Color SuccessColour = new Color32(SuccessRed , SuccessGreen , SuccessBlue , FullChannel);
 
+    private Button[] _actionButtons;
     private Button _aiFillToggleButton;
+    private SafeAreaInsets _appliedSafeAreaInsets;
     private LobbySetupController _controller;
     private Button _copyInviteButton;
     private Button _createRoomButton;
@@ -105,10 +123,15 @@ namespace Runtime.Presentation
     private VisualElement _holeBoundsRow;
     private Button _holesToggleButton;
     private Label _inviteLinkLabel;
+    private bool _isCompactLayout;
     private bool _isVisible = true;
     private TextField _joinCodeField;
     private Button _joinRoomButton;
+    private Rect _lastSafeArea;
+    private int _lastScreenHeight;
+    private int _lastScreenWidth;
     private Button _leaveRoomButton;
+    private VisualElement _lobbyPanel;
     private VisualElement _lobbyRoot;
     private Button _maxHolesMinusButton;
     private Button _maxHolesPlusButton;
@@ -118,6 +141,7 @@ namespace Runtime.Presentation
     private Label _minHolesValueLabel;
     private Button _onlineModeButton;
     private VisualElement _onlineSection;
+    private Button _pasteInviteButton;
     private Button _randomTurnsToggleButton;
     private Button _readyToggleButton;
     private Label _roomCodeLabel;
@@ -128,6 +152,7 @@ namespace Runtime.Presentation
     private Button _startMatchButton;
     private Label _statusLabel;
     private Button _threePlayersButton;
+    private Label _titleLabel;
     private Button _twoPlayersButton;
     private int _uiVersion = UninitialisedUIVersion;
 
@@ -146,14 +171,19 @@ namespace Runtime.Presentation
         return _controller;
       }
     }
-    
+
     public bool IsVisible => _isVisible;
     public string DisplayedStatusText => _statusLabel != null ? _statusLabel.text : string.Empty;
     public string DisplayedRoomCodeText => _roomCodeLabel != null ? _roomCodeLabel.text : string.Empty;
     public string DisplayedInviteLinkText => _inviteLinkLabel != null ? _inviteLinkLabel.text : string.Empty;
+    public string DisplayedJoinInputText => _joinCodeField != null ? _joinCodeField.value : string.Empty;
     public string DisplayedStartButtonText => _startMatchButton != null ? _startMatchButton.text : string.Empty;
     public bool IsStartButtonEnabled => _startMatchButton != null && _startMatchButton.enabledSelf;
     public bool IsOnlineSectionVisible => _onlineSection != null && _onlineSection.style.display == DisplayStyle.Flex;
+    public bool IsCompactLayout => _isCompactLayout;
+    public SafeAreaInsets AppliedSafeAreaInsets => _appliedSafeAreaInsets;
+    public bool IsJoinInputAutoCorrectionEnabled => _joinCodeField != null && _joinCodeField.autoCorrection;
+    public TouchScreenKeyboardType JoinInputKeyboardType => _joinCodeField != null ? _joinCodeField.keyboardType : TouchScreenKeyboardType.Default;
 
     private void Awake()
     {
@@ -171,11 +201,18 @@ namespace Runtime.Presentation
       if(!string.IsNullOrWhiteSpace(Application.absoluteURL)) { _controller.TryApplyLaunchInviteUrl(Application.absoluteURL , autoJoinIfBound : _controller.LobbyClient != null); }
     }
 
-    private void Update() => _controller?.Poll();
+    private void Update()
+    {
+      _controller?.Poll();
+
+      if(_lobbyRoot != null && HasScreenViewportChanged()) { RefreshViewportLayoutFromElement(); }
+    }
 
     private void OnDestroy()
     {
       if(panelRenderer != null) { panelRenderer.UnregisterUIReloadCallback(HandleUIReload); }
+
+      ReleaseLobbyRoot();
 
       if(_controller != null) { _controller.OnStateChanged -= RefreshView; }
     }
@@ -194,6 +231,7 @@ namespace Runtime.Presentation
       if(rootContainer == null) { return; }
 
       EnsureController();
+      ReleaseLobbyRoot();
       rootContainer.Clear();
       rootContainer.pickingMode = PickingMode.Ignore;
 
@@ -209,39 +247,95 @@ namespace Runtime.Presentation
       _lobbyRoot.style.alignItems = Align.Center;
       _lobbyRoot.style.justifyContent = Justify.Center;
       _lobbyRoot.style.backgroundColor = new StyleColor(BackdropColour);
+      _lobbyRoot.style.paddingLeft = DesktopOuterMarginPixels;
+      _lobbyRoot.style.paddingRight = DesktopOuterMarginPixels;
+      _lobbyRoot.style.paddingTop = DesktopOuterMarginPixels;
+      _lobbyRoot.style.paddingBottom = DesktopOuterMarginPixels;
+      _lobbyRoot.RegisterCallback<GeometryChangedEvent>(HandleRootGeometryChanged);
 
-      VisualElement panel = new();
-      panel.style.width = PanelWidthPixels;
-      panel.style.flexDirection = FlexDirection.Column;
-      panel.style.backgroundColor = new StyleColor(CardColour);
-      panel.style.paddingTop = CardPaddingPixels;
-      panel.style.paddingBottom = CardPaddingPixels;
-      panel.style.paddingLeft = CardPaddingPixels;
-      panel.style.paddingRight = CardPaddingPixels;
-      ApplyRadius(panel , CardRadiusPixels);
-      ApplyBorder(panel , BorderWidthPixels , InactiveBorderColour);
+      ScrollView scrollView = new(ScrollViewMode.Vertical) { touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped , verticalScrollerVisibility = ScrollerVisibility.Auto , horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+      scrollView.style.width = Length.Percent(FullPercent);
+      scrollView.style.height = Length.Percent(FullPercent);
+      scrollView.contentContainer.style.minHeight = Length.Percent(FullPercent);
+      scrollView.contentContainer.style.alignItems = Align.Center;
 
-      Label titleLabel = CreateLabel(TitleText , TitleFontSize , PrimaryTextColour , FontStyle.Bold);
-      titleLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-      titleLabel.style.marginBottom = GapSmallPixels;
+      _lobbyPanel = new();
+      _lobbyPanel.style.width = Length.Percent(FullPercent);
+      _lobbyPanel.style.maxWidth = PanelWidthPixels;
+      _lobbyPanel.style.marginTop = StyleKeyword.Auto;
+      _lobbyPanel.style.marginBottom = StyleKeyword.Auto;
+      _lobbyPanel.style.flexDirection = FlexDirection.Column;
+      _lobbyPanel.style.backgroundColor = new StyleColor(CardColour);
+      _lobbyPanel.style.paddingTop = CardPaddingPixels;
+      _lobbyPanel.style.paddingBottom = CardPaddingPixels;
+      _lobbyPanel.style.paddingLeft = CardPaddingPixels;
+      _lobbyPanel.style.paddingRight = CardPaddingPixels;
+      ApplyRadius(_lobbyPanel , CardRadiusPixels);
+      ApplyBorder(_lobbyPanel , BorderWidthPixels , InactiveBorderColour);
+
+      _titleLabel = CreateLabel(TitleText , TitleFontSize , PrimaryTextColour , FontStyle.Bold);
+      _titleLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+      _titleLabel.style.marginBottom = GapSmallPixels;
 
       _statusLabel = CreateLabel(string.Empty , StatusFontSize , CyanAccentColour , FontStyle.Bold);
       _statusLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
       _statusLabel.style.marginBottom = GapMediumPixels;
 
-      panel.Add(titleLabel);
-      panel.Add(_statusLabel);
-      panel.Add(BuildModeSelectorRow());
-      panel.Add(BuildRulesCard());
-      panel.Add(BuildSeatRosterRow());
-      panel.Add(BuildOnlineRoomSection());
-      panel.Add(BuildPrimaryStartFooter());
+      _lobbyPanel.Add(_titleLabel);
+      _lobbyPanel.Add(_statusLabel);
+      _lobbyPanel.Add(BuildModeSelectorRow());
+      _lobbyPanel.Add(BuildRulesCard());
+      _lobbyPanel.Add(BuildSeatRosterRow());
+      _lobbyPanel.Add(BuildOnlineRoomSection());
+      _lobbyPanel.Add(BuildPrimaryStartFooter());
 
-      _lobbyRoot.Add(panel);
+      _actionButtons = new[] { _singlePlayerModeButton , _onlineModeButton , _twoPlayersButton , _threePlayersButton , _fourPlayersButton , _aiFillToggleButton , _randomTurnsToggleButton , _holesToggleButton , _minHolesMinusButton , _minHolesPlusButton , _maxHolesMinusButton , _maxHolesPlusButton , _createRoomButton , _pasteInviteButton , _joinRoomButton , _copyInviteButton , _readyToggleButton , _leaveRoomButton };
+
+      scrollView.Add(_lobbyPanel);
+      _lobbyRoot.Add(scrollView);
       rootContainer.Add(_lobbyRoot);
 
       ApplyVisibility();
       RefreshView();
+      RefreshViewportLayoutFromElement();
+    }
+
+    public void ApplyViewportLayout(float panelWidth , float panelHeight , Rect safeArea , int screenWidth , int screenHeight)
+    {
+      _lastSafeArea = safeArea;
+      _lastScreenWidth = screenWidth;
+      _lastScreenHeight = screenHeight;
+
+      if(_lobbyRoot == null || _lobbyPanel == null) { return; }
+
+      ViewportLayoutMetrics viewport = ResponsiveLayoutCalculator.ComputeViewportMetrics(panelWidth , panelHeight , safeArea , screenWidth , screenHeight);
+      _appliedSafeAreaInsets = viewport.SafeArea;
+      _isCompactLayout = viewport.IsCompact;
+
+      float outerMargin = viewport.IsCompact ? CompactOuterMarginPixels : DesktopOuterMarginPixels;
+      _lobbyRoot.style.paddingLeft = viewport.SafeArea.Left + outerMargin;
+      _lobbyRoot.style.paddingRight = viewport.SafeArea.Right + outerMargin;
+      _lobbyRoot.style.paddingTop = viewport.SafeArea.Top + outerMargin;
+      _lobbyRoot.style.paddingBottom = viewport.SafeArea.Bottom + outerMargin;
+
+      float cardPad = viewport.IsCompact ? CompactCardPaddingPixels : CardPaddingPixels;
+      _lobbyPanel.style.paddingLeft = cardPad;
+      _lobbyPanel.style.paddingRight = cardPad;
+      _lobbyPanel.style.paddingTop = cardPad;
+      _lobbyPanel.style.paddingBottom = cardPad;
+
+      if(_titleLabel != null) { _titleLabel.style.fontSize = viewport.IsCompact ? CompactTitleFontSize : TitleFontSize; }
+
+      float buttonHeight = viewport.IsCompact ? CompactButtonHeightPixels : ButtonHeightPixels;
+      if(_actionButtons != null)
+      {
+        for(int i = StartIndex ; i < _actionButtons.Length ; i++)
+        {
+          if(_actionButtons[i] != null) { _actionButtons[i].style.height = buttonHeight; }
+        }
+      }
+
+      if(_joinCodeField != null) { _joinCodeField.style.height = buttonHeight; }
     }
 
     public void SetVisible(bool visible)
@@ -281,6 +375,8 @@ namespace Runtime.Presentation
 
     public void InvokeCreateRoom(uint seed) => _controller.TryCreateRoom(seed , out _);
 
+    public void InvokePasteInvite() => HandlePasteInviteClicked();
+
     public void InvokeJoinRoom(string codeOrUrl)
     {
       if(_joinCodeField != null) { _joinCodeField.SetValueWithoutNotify(codeOrUrl ?? string.Empty); }
@@ -308,9 +404,47 @@ namespace Runtime.Presentation
       InitialiseLobby(rootElement);
     }
 
+    private void HandleRootGeometryChanged(GeometryChangedEvent _) => RefreshViewportLayoutFromElement();
+
+    private void HandleJoinFieldKeyDown(KeyDownEvent evt)
+    {
+      if(evt.keyCode != KeyCode.Return && evt.keyCode != KeyCode.KeypadEnter) { return; }
+
+      if(_controller == null || _controller.HasJoinedOnlineRoom) { return; }
+
+      _controller.TryJoinRoom(_joinCodeField != null ? _joinCodeField.value : string.Empty);
+      evt.StopPropagation();
+    }
+
+    private bool HasScreenViewportChanged() => Screen.width != _lastScreenWidth || Screen.height != _lastScreenHeight || Screen.safeArea != _lastSafeArea;
+
+    private void RefreshViewportLayoutFromElement()
+    {
+      if(_lobbyRoot == null) { return; }
+
+      ApplyViewportLayout(_lobbyRoot.resolvedStyle.width , _lobbyRoot.resolvedStyle.height , Screen.safeArea , Screen.width , Screen.height);
+    }
+
+    private void ReleaseLobbyRoot()
+    {
+      if(_joinCodeField != null)
+      {
+        _joinCodeField.UnregisterCallback<KeyDownEvent>(HandleJoinFieldKeyDown);
+        _joinCodeField = null;
+      }
+
+      if(_lobbyRoot == null) { return; }
+
+      _lobbyRoot.UnregisterCallback<GeometryChangedEvent>(HandleRootGeometryChanged);
+      _lobbyRoot = null;
+      _lobbyPanel = null;
+    }
+
     private VisualElement BuildModeSelectorRow()
     {
       VisualElement row = CreateHorizontalRow(GapMediumPixels);
+      row.style.flexWrap = Wrap.Wrap;
+      row.style.rowGap = GapSmallPixels;
       row.style.marginBottom = GapMediumPixels;
 
       _singlePlayerModeButton = CreateActionButton("SINGLE PLAYER" , () => _controller.SetMode(MatchPlayMode.SinglePlayer));
@@ -335,9 +469,11 @@ namespace Runtime.Presentation
       card.style.paddingRight = GapMediumPixels;
       card.style.marginBottom = GapMediumPixels;
       ApplyRadius(card , ButtonRadiusPixels);
-      ApplyBorder(card , 1f , InactiveBorderColour);
+      ApplyBorder(card , ThinBorderWidthPixels , InactiveBorderColour);
 
       VisualElement topRow = CreateHorizontalRow(GapSmallPixels);
+      topRow.style.flexWrap = Wrap.Wrap;
+      topRow.style.rowGap = GapSmallPixels;
       topRow.style.alignItems = Align.Center;
       topRow.style.justifyContent = Justify.SpaceBetween;
       topRow.style.marginBottom = GapSmallPixels;
@@ -360,6 +496,8 @@ namespace Runtime.Presentation
       card.Add(topRow);
 
       VisualElement rulesRow = CreateHorizontalRow(GapSmallPixels);
+      rulesRow.style.flexWrap = Wrap.Wrap;
+      rulesRow.style.rowGap = GapSmallPixels;
       rulesRow.style.alignItems = Align.Center;
       rulesRow.style.justifyContent = Justify.SpaceBetween;
 
@@ -374,6 +512,8 @@ namespace Runtime.Presentation
       card.Add(rulesRow);
 
       _holeBoundsRow = CreateHorizontalRow(GapMediumPixels);
+      _holeBoundsRow.style.flexWrap = Wrap.Wrap;
+      _holeBoundsRow.style.rowGap = GapSmallPixels;
       _holeBoundsRow.style.alignItems = Align.Center;
       _holeBoundsRow.style.justifyContent = Justify.SpaceBetween;
       _holeBoundsRow.style.marginTop = GapSmallPixels;
@@ -414,6 +554,8 @@ namespace Runtime.Presentation
     private VisualElement BuildSeatRosterRow()
     {
       VisualElement row = CreateHorizontalRow(GapSmallPixels);
+      row.style.flexWrap = Wrap.Wrap;
+      row.style.rowGap = GapSmallPixels;
       row.style.justifyContent = Justify.SpaceBetween;
       row.style.marginBottom = GapMediumPixels;
 
@@ -425,7 +567,9 @@ namespace Runtime.Presentation
       {
         byte seatId = (byte)(i + ProximityGameState.Player1Id);
         VisualElement seatCard = new();
-        seatCard.style.width = SeatCardWidthPixels;
+        seatCard.style.flexGrow = 1f;
+        seatCard.style.flexBasis = ZeroPixels;
+        seatCard.style.minWidth = SeatCardMinWidthPixels;
         seatCard.style.height = SeatCardHeightPixels;
         seatCard.style.flexDirection = FlexDirection.Column;
         seatCard.style.alignItems = Align.Center;
@@ -460,27 +604,40 @@ namespace Runtime.Presentation
       _onlineSection.style.paddingRight = GapMediumPixels;
       _onlineSection.style.marginBottom = GapMediumPixels;
       ApplyRadius(_onlineSection , ButtonRadiusPixels);
-      ApplyBorder(_onlineSection , 1f , InactiveBorderColour);
+      ApplyBorder(_onlineSection , ThinBorderWidthPixels , InactiveBorderColour);
 
       VisualElement roomActionsRow = CreateHorizontalRow(GapSmallPixels);
+      roomActionsRow.style.flexWrap = Wrap.Wrap;
+      roomActionsRow.style.rowGap = GapSmallPixels;
       roomActionsRow.style.alignItems = Align.Center;
       roomActionsRow.style.marginBottom = GapSmallPixels;
 
       _createRoomButton = CreateActionButton("CREATE ROOM" , () => _controller.TryCreateRoom(GenerateRuntimeSeed() , out _));
 
-      _joinCodeField = new() { maxLength = MaxJoinInputLength };
-      _joinCodeField.style.width = InputWidthPixels;
+      _joinCodeField = new() { maxLength = MaxJoinInputLength , autoCorrection = false , keyboardType = TouchScreenKeyboardType.ASCIICapable , selectAllOnFocus = true };
+      _joinCodeField.style.flexGrow = 1f;
+      _joinCodeField.style.minWidth = InputMinWidthPixels;
       _joinCodeField.style.height = ButtonHeightPixels;
+      _joinCodeField.style.marginLeft = ZeroPixels;
+      _joinCodeField.style.marginRight = ZeroPixels;
+      _joinCodeField.style.marginTop = ZeroPixels;
+      _joinCodeField.style.marginBottom = ZeroPixels;
       _joinCodeField.value = string.Empty;
+      StyleJoinCodeInput(_joinCodeField);
+      _joinCodeField.RegisterCallback<KeyDownEvent>(HandleJoinFieldKeyDown);
 
+      _pasteInviteButton = CreateActionButton(PasteButtonText , HandlePasteInviteClicked);
       _joinRoomButton = CreateActionButton("JOIN CODE / LINK" , () => _controller.TryJoinRoom(_joinCodeField.value));
 
       roomActionsRow.Add(_createRoomButton);
       roomActionsRow.Add(_joinCodeField);
+      roomActionsRow.Add(_pasteInviteButton);
       roomActionsRow.Add(_joinRoomButton);
       _onlineSection.Add(roomActionsRow);
 
       VisualElement inviteRow = CreateHorizontalRow(GapSmallPixels);
+      inviteRow.style.flexWrap = Wrap.Wrap;
+      inviteRow.style.rowGap = GapSmallPixels;
       inviteRow.style.alignItems = Align.Center;
       inviteRow.style.justifyContent = Justify.SpaceBetween;
       inviteRow.style.marginBottom = GapSmallPixels;
@@ -498,6 +655,8 @@ namespace Runtime.Presentation
       _onlineSection.Add(inviteRow);
 
       VisualElement readyRow = CreateHorizontalRow(GapSmallPixels);
+      readyRow.style.flexWrap = Wrap.Wrap;
+      readyRow.style.rowGap = GapSmallPixels;
       readyRow.style.justifyContent = Justify.SpaceBetween;
 
       _readyToggleButton = CreateActionButton("MARK READY" , InvokeToggleReady);
@@ -576,6 +735,7 @@ namespace Runtime.Presentation
 
         _createRoomButton.SetEnabled(!inRoom);
         _joinCodeField.SetEnabled(!inRoom);
+        _pasteInviteButton.SetEnabled(!inRoom);
         _joinRoomButton.SetEnabled(!inRoom);
 
         _readyToggleButton.text = _controller.LocalReady ? "READY ✓" : "MARK READY";
@@ -662,7 +822,31 @@ namespace Runtime.Presentation
       if(string.IsNullOrEmpty(_controller.InviteUrl)) { return; }
 
       GUIUtility.systemCopyBuffer = _controller.InviteUrl;
-      if(_statusLabel != null) { _statusLabel.text = "Invite link copied to clipboard."; }
+      if(_statusLabel != null) { _statusLabel.text = InviteCopiedStatusText; }
+    }
+
+    private void HandlePasteInviteClicked()
+    {
+      if(_controller == null || _controller.HasJoinedOnlineRoom) { return; }
+
+      string clipboardText = GUIUtility.systemCopyBuffer;
+      if(string.IsNullOrWhiteSpace(clipboardText))
+      {
+        if(_statusLabel != null) { _statusLabel.text = ClipboardEmptyStatusText; }
+
+        return;
+      }
+
+      string trimmed = clipboardText.Trim();
+      if(trimmed.Length > MaxJoinInputLength) { trimmed = trimmed.Substring(StartIndex , MaxJoinInputLength); }
+
+      if(_joinCodeField != null)
+      {
+        _joinCodeField.Blur();
+        _joinCodeField.value = trimmed;
+      }
+
+      if(_statusLabel != null) { _statusLabel.text = ClipboardPastedStatusText; }
     }
 
     private void ApplyVisibility()
@@ -697,8 +881,23 @@ namespace Runtime.Presentation
       button.style.backgroundColor = new StyleColor(MutedButtonColour);
       button.style.color = new StyleColor(PrimaryTextColour);
       ApplyRadius(button , ButtonRadiusPixels);
-      ApplyBorder(button , 1f , InactiveBorderColour);
+      ApplyBorder(button , ThinBorderWidthPixels , InactiveBorderColour);
       return button;
+    }
+
+    private static void StyleJoinCodeInput(TextField field)
+    {
+      VisualElement inputBox = field.Q(TextInputElementName);
+      if(inputBox == null) { return; }
+
+      inputBox.style.backgroundColor = new StyleColor(InputBackgroundColour);
+      inputBox.style.color = new StyleColor(PrimaryTextColour);
+      inputBox.style.fontSize = ControlFontSize;
+      inputBox.style.unityFontStyleAndWeight = FontStyle.Bold;
+      inputBox.style.paddingLeft = InputHorizontalPaddingPixels;
+      inputBox.style.paddingRight = InputHorizontalPaddingPixels;
+      ApplyRadius(inputBox , ButtonRadiusPixels);
+      ApplyBorder(inputBox , ThinBorderWidthPixels , InactiveBorderColour);
     }
 
     private static Color GetSeatColour(byte seatId)
