@@ -92,9 +92,12 @@ namespace Runtime.Presentation
 
       if(cellSelectedEvent != null) { cellSelectedEvent.OnRaised += HandleCellSelected; }
 
+      if(boardView != null) { boardView.OnLocalHoverChanged += HandleLocalHoverChanged; }
+
       _coordinator.OnStateChanged += HandleStateChanged;
       _coordinator.OnDiagnosticsChanged += HandleDiagnosticsChanged;
       _coordinator.OnLifecycleStateChanged += HandleLifecycleStateChanged;
+      _coordinator.OnRemoteHoverChanged += HandleRemoteHoverChanged;
       _coordinator.OnSessionStarted += HandleSessionStarted;
       _coordinator.OnSessionEnded += HandleSessionEnded;
 
@@ -151,6 +154,8 @@ namespace Runtime.Presentation
 
       if(cellSelectedEvent != null) { cellSelectedEvent.OnRaised -= HandleCellSelected; }
 
+      if(boardView != null) { boardView.OnLocalHoverChanged -= HandleLocalHoverChanged; }
+
       if(hudView != null)
       {
         hudView.OnRematchRequested -= HandleRematchRequested;
@@ -163,6 +168,7 @@ namespace Runtime.Presentation
         _coordinator.OnStateChanged -= HandleStateChanged;
         _coordinator.OnDiagnosticsChanged -= HandleDiagnosticsChanged;
         _coordinator.OnLifecycleStateChanged -= HandleLifecycleStateChanged;
+        _coordinator.OnRemoteHoverChanged -= HandleRemoteHoverChanged;
         _coordinator.OnSessionStarted -= HandleSessionStarted;
         _coordinator.OnSessionEnded -= HandleSessionEnded;
       }
@@ -183,6 +189,21 @@ namespace Runtime.Presentation
       _coordinator.TrySubmitLocalMove((byte)cellIndex);
     }
 
+    private void HandleLocalHoverChanged(int cellIndex)
+    {
+      if(_coordinator == null) { return; }
+
+      if(cellIndex < MinCellIndex || cellIndex >= ProximityGameState.TotalCells)
+      {
+        _coordinator.TryClearLocalHoverPreview();
+        return;
+      }
+
+      _coordinator.TrySubmitLocalHoverPreview((byte)cellIndex);
+    }
+
+    private void HandleRemoteHoverChanged(byte playerId , int cellIndex) => boardView?.SetRemoteHoverPreview(playerId , cellIndex);
+
     private void HandleStateChanged(ProximityGameState state) => stateUpdatedEvent?.Raise(state);
 
     private void HandleDiagnosticsChanged(NetworkDiagnosticsSnapshot diagnostics) => diagnosticsUpdatedEvent?.Raise(diagnostics);
@@ -190,6 +211,8 @@ namespace Runtime.Presentation
     private void HandleLifecycleStateChanged(SessionLifecycleState lifecycleState)
     {
       hudView?.SetLifecycleBanner(lifecycleState);
+
+      if(lifecycleState != SessionLifecycleState.Active) { boardView?.ClearRemoteHoverPreview(); }
 
       if(_coordinator != null && _coordinator.IsOnlineSession) { boardView?.SetInputLocked(lifecycleState != SessionLifecycleState.Active); }
     }
@@ -200,6 +223,7 @@ namespace Runtime.Presentation
 
       if(boardView != null)
       {
+        boardView.ClearRemoteHoverPreview();
         boardView.SetLocalControlledSeat(_coordinator.LocalPlayerId);
         boardView.SetInputLocked(phase == LiveSessionPhase.Online && _coordinator.LifecycleState != SessionLifecycleState.Active);
       }
@@ -218,6 +242,7 @@ namespace Runtime.Presentation
     {
       if(boardView != null)
       {
+        boardView.ClearRemoteHoverPreview();
         boardView.SetLocalControlledSeat(UnrestrictedSeatId);
         boardView.SetInputLocked(true);
       }

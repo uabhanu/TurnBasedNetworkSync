@@ -8,7 +8,8 @@ namespace Runtime.Presentation
 
   public sealed class ProximityBoardView : MonoBehaviour , IProximityBoardView
   {
-    private const int NoHoveredCellIndex = -1;
+    public const int NoHoveredCellIndex = -1;
+
     private const int StartIndex = 0;
     private const byte UnrestrictedLocalSeat = 0;
     private const int UninitialisedUIVersion = -1;
@@ -63,10 +64,13 @@ namespace Runtime.Presentation
     private bool _hasRenderedInitialState;
     private int _hoveredCellIndex = NoHoveredCellIndex;
     private bool _isInputLocked;
+    private int _lastNotifiedLocalHoverIndex = NoHoveredCellIndex;
     private ProximityGameState _lastRenderedState;
     private byte _localControlledSeatId = UnrestrictedLocalSeat;
     private Label _nextTilePreviewLabel;
     private ProximityBoardPresenter _presenter;
+    private int _remoteHoveredCellIndex = NoHoveredCellIndex;
+    private byte _remoteHoveredPlayerId = ProximityGameState.EmptyOwner;
     private int _rowCount;
     private int _uiVersion = UninitialisedUIVersion;
 
@@ -100,6 +104,7 @@ namespace Runtime.Presentation
     [SerializeField] private bool showBuiltInNextTileHeader = true;
 
     public event Action<byte> OnCellSelected;
+    public event Action<int> OnLocalHoverChanged;
 
     public ScriptableEventInt CellSelectedEvent{get => cellSelectedEvent; set => cellSelectedEvent = value;}
     public ScriptableEventProximityGameState StateUpdatedEvent{get => stateUpdatedEvent; set => stateUpdatedEvent = value;}
@@ -113,6 +118,8 @@ namespace Runtime.Presentation
     public Color HoleCellColour => holeCellColour;
     public byte LocalControlledSeatId => _localControlledSeatId;
     public bool IsInputLocked => _isInputLocked;
+    public int RemoteHoveredCellIndex => _remoteHoveredCellIndex;
+    public byte RemoteHoveredPlayerId => _remoteHoveredPlayerId;
 
     public bool IsLocalTurnInteractive
     {
@@ -169,6 +176,9 @@ namespace Runtime.Presentation
       if(_localControlledSeatId == sanitisedSeat) { return; }
 
       _localControlledSeatId = sanitisedSeat;
+
+      if(_remoteHoveredCellIndex != NoHoveredCellIndex && _localControlledSeatId != UnrestrictedLocalSeat && _remoteHoveredPlayerId == _localControlledSeatId) { ClearRemoteHoverPreview(); }
+
       RefreshHoveredCellPreview();
     }
 
@@ -190,6 +200,9 @@ namespace Runtime.Presentation
       _rowCount = ProximityGameState.TotalCells / ProximityGameState.Columns;
       _cells = new ProximityCellElement[ProximityGameState.TotalCells];
       _hoveredCellIndex = NoHoveredCellIndex;
+      _lastNotifiedLocalHoverIndex = NoHoveredCellIndex;
+      _remoteHoveredCellIndex = NoHoveredCellIndex;
+      _remoteHoveredPlayerId = ProximityGameState.EmptyOwner;
 
       VisualElement screenWrapper = new() { name = BoardRootName };
       screenWrapper.style.width = Length.Percent(FullPercent);
@@ -223,21 +236,48 @@ namespace Runtime.Presentation
     {
       if(_cells == null || !_hasRenderedInitialState || cellIndex >= ProximityGameState.TotalCells) { return; }
 
-      ClearHoveredEmptyCellVisual();
+      int previousHoveredCellIndex = _hoveredCellIndex;
       _hoveredCellIndex = cellIndex;
 
-      if(!IsLocalTurnInteractive || _lastRenderedState.Owners[cellIndex] != ProximityGameState.EmptyOwner) { return; }
+      if(previousHoveredCellIndex != NoHoveredCellIndex && previousHoveredCellIndex != _hoveredCellIndex) { ApplyUnoccupiedCellVisual(previousHoveredCellIndex); }
 
-      ApplyHoverPreview(_cells[cellIndex] , _lastRenderedState.ActivePlayerId , _lastRenderedState.NextTileValue);
+      ApplyUnoccupiedCellVisual(_hoveredCellIndex);
+      NotifyLocalHoverIfChanged(GetEffectiveLocalHoverIndex());
     }
 
     public void HandleCellHoverLeave(byte cellIndex)
     {
       if(_hoveredCellIndex != cellIndex) { return; }
 
-      ClearHoveredEmptyCellVisual();
+      int previousHoveredCellIndex = _hoveredCellIndex;
       _hoveredCellIndex = NoHoveredCellIndex;
+      ApplyUnoccupiedCellVisual(previousHoveredCellIndex);
+      NotifyLocalHoverIfChanged(NoHoveredCellIndex);
     }
+
+    public void SetRemoteHoverPreview(byte playerId , int cellIndex)
+    {
+      int previousRemoteCellIndex = _remoteHoveredCellIndex;
+      bool isValidTarget = _cells != null && _hasRenderedInitialState && playerId != ProximityGameState.EmptyOwner && cellIndex >= StartIndex && cellIndex < ProximityGameState.TotalCells && _lastRenderedState.MatchPhase != MatchPhase.Completed && playerId == _lastRenderedState.ActivePlayerId && (_localControlledSeatId == UnrestrictedLocalSeat || playerId != _localControlledSeatId) && _lastRenderedState.Owners[cellIndex] == ProximityGameState.EmptyOwner;
+
+      if(!isValidTarget)
+      {
+        _remoteHoveredCellIndex = NoHoveredCellIndex;
+        _remoteHoveredPlayerId = ProximityGameState.EmptyOwner;
+        if(previousRemoteCellIndex != NoHoveredCellIndex) { ApplyUnoccupiedCellVisual(previousRemoteCellIndex); }
+
+        return;
+      }
+
+      _remoteHoveredCellIndex = cellIndex;
+      _remoteHoveredPlayerId = playerId;
+
+      if(previousRemoteCellIndex != NoHoveredCellIndex && previousRemoteCellIndex != _remoteHoveredCellIndex) { ApplyUnoccupiedCellVisual(previousRemoteCellIndex); }
+
+      ApplyUnoccupiedCellVisual(_remoteHoveredCellIndex);
+    }
+
+    public void ClearRemoteHoverPreview() => SetRemoteHoverPreview(ProximityGameState.EmptyOwner , NoHoveredCellIndex);
 
     public void RenderState(in ProximityGameState state)
     {
@@ -251,6 +291,7 @@ namespace Runtime.Presentation
 
       bool hasNextTileOrPlayerChanged = !_hasRenderedInitialState || state.NextTileValue != _lastRenderedState.NextTileValue || state.ActivePlayerId != _lastRenderedState.ActivePlayerId || state.MatchPhase != _lastRenderedState.MatchPhase;
       bool hasHoveredCellRedrawn = false;
+      bool hasRemoteHoveredCellRedrawn = false;
 
       for(int i = StartIndex ; i < ProximityGameState.TotalCells ; i++)
       {
@@ -262,6 +303,8 @@ namespace Runtime.Presentation
           ApplyCellVisual(_cells[i] , owner , value);
 
           if(i == _hoveredCellIndex) { hasHoveredCellRedrawn = true; }
+
+          if(i == _remoteHoveredCellIndex) { hasRemoteHoveredCellRedrawn = true; }
         }
       }
 
@@ -270,11 +313,21 @@ namespace Runtime.Presentation
       _lastRenderedState = state;
       _hasRenderedInitialState = true;
 
-      if(_hoveredCellIndex != NoHoveredCellIndex && state.Owners[_hoveredCellIndex] == ProximityGameState.EmptyOwner && (hasHoveredCellRedrawn || hasNextTileOrPlayerChanged))
+      if(_remoteHoveredCellIndex != NoHoveredCellIndex)
       {
-        if(IsLocalTurnInteractive) { ApplyHoverPreview(_cells[_hoveredCellIndex] , state.ActivePlayerId , state.NextTileValue); }
-        else { ApplyCellVisual(_cells[_hoveredCellIndex] , ProximityGameState.EmptyOwner , ProximityGameState.EmptyOwner); }
+        if(!IsRemoteHoverValidForCurrentState())
+        {
+          int staleRemoteIndex = _remoteHoveredCellIndex;
+          _remoteHoveredCellIndex = NoHoveredCellIndex;
+          _remoteHoveredPlayerId = ProximityGameState.EmptyOwner;
+          ApplyUnoccupiedCellVisual(staleRemoteIndex);
+        }
+        else if(hasRemoteHoveredCellRedrawn || hasNextTileOrPlayerChanged) { ApplyUnoccupiedCellVisual(_remoteHoveredCellIndex); }
       }
+
+      if(_hoveredCellIndex != NoHoveredCellIndex && (hasHoveredCellRedrawn || hasNextTileOrPlayerChanged)) { ApplyUnoccupiedCellVisual(_hoveredCellIndex); }
+
+      NotifyLocalHoverIfChanged(GetEffectiveLocalHoverIndex());
     }
 
     private void HandleUIReload(PanelRenderer renderer , VisualElement rootElement , int version)
@@ -291,21 +344,60 @@ namespace Runtime.Presentation
       }
     }
 
-    private void ClearHoveredEmptyCellVisual()
+    private bool IsRemoteHoverValidForCurrentState()
     {
-      if(_cells == null || !_hasRenderedInitialState || _hoveredCellIndex == NoHoveredCellIndex) { return; }
+      if(_cells == null || !_hasRenderedInitialState || _remoteHoveredCellIndex < StartIndex || _remoteHoveredCellIndex >= ProximityGameState.TotalCells) { return false; }
 
-      if(_lastRenderedState.Owners[_hoveredCellIndex] == ProximityGameState.EmptyOwner) { ApplyCellVisual(_cells[_hoveredCellIndex] , ProximityGameState.EmptyOwner , ProximityGameState.EmptyOwner); }
+      if(_remoteHoveredPlayerId == ProximityGameState.EmptyOwner || _lastRenderedState.MatchPhase == MatchPhase.Completed) { return false; }
+
+      if(_remoteHoveredPlayerId != _lastRenderedState.ActivePlayerId) { return false; }
+
+      if(_localControlledSeatId != UnrestrictedLocalSeat && _remoteHoveredPlayerId == _localControlledSeatId) { return false; }
+
+      return _lastRenderedState.Owners[_remoteHoveredCellIndex] == ProximityGameState.EmptyOwner;
+    }
+
+    private int GetEffectiveLocalHoverIndex()
+    {
+      if(!_hasRenderedInitialState || !IsLocalTurnInteractive || _hoveredCellIndex < StartIndex || _hoveredCellIndex >= ProximityGameState.TotalCells) { return NoHoveredCellIndex; }
+
+      return _lastRenderedState.Owners[_hoveredCellIndex] == ProximityGameState.EmptyOwner ? _hoveredCellIndex : NoHoveredCellIndex;
+    }
+
+    private void NotifyLocalHoverIfChanged(int effectiveCellIndex)
+    {
+      if(_lastNotifiedLocalHoverIndex == effectiveCellIndex) { return; }
+
+      _lastNotifiedLocalHoverIndex = effectiveCellIndex;
+      OnLocalHoverChanged?.Invoke(effectiveCellIndex);
+    }
+
+    private void ApplyUnoccupiedCellVisual(int cellIndex)
+    {
+      if(_cells == null || !_hasRenderedInitialState || cellIndex < StartIndex || cellIndex >= ProximityGameState.TotalCells) { return; }
+
+      if(_lastRenderedState.Owners[cellIndex] != ProximityGameState.EmptyOwner) { return; }
+
+      if(cellIndex == _hoveredCellIndex && IsLocalTurnInteractive)
+      {
+        ApplyHoverPreview(_cells[cellIndex] , _lastRenderedState.ActivePlayerId , _lastRenderedState.NextTileValue);
+        return;
+      }
+
+      if(cellIndex == _remoteHoveredCellIndex && IsRemoteHoverValidForCurrentState())
+      {
+        ApplyHoverPreview(_cells[cellIndex] , _remoteHoveredPlayerId , _lastRenderedState.NextTileValue);
+        return;
+      }
+
+      ApplyCellVisual(_cells[cellIndex] , ProximityGameState.EmptyOwner , ProximityGameState.EmptyOwner);
     }
 
     private void RefreshHoveredCellPreview()
     {
-      if(_cells == null || !_hasRenderedInitialState || _hoveredCellIndex == NoHoveredCellIndex) { return; }
+      if(_hoveredCellIndex != NoHoveredCellIndex) { ApplyUnoccupiedCellVisual(_hoveredCellIndex); }
 
-      if(_lastRenderedState.Owners[_hoveredCellIndex] != ProximityGameState.EmptyOwner) { return; }
-
-      if(IsLocalTurnInteractive) { ApplyHoverPreview(_cells[_hoveredCellIndex] , _lastRenderedState.ActivePlayerId , _lastRenderedState.NextTileValue); }
-      else { ApplyCellVisual(_cells[_hoveredCellIndex] , ProximityGameState.EmptyOwner , ProximityGameState.EmptyOwner); }
+      NotifyLocalHoverIfChanged(GetEffectiveLocalHoverIndex());
     }
 
     private VisualElement BuildNextTileHeader()
@@ -421,19 +513,19 @@ namespace Runtime.Presentation
         case ProximityGameState.Player2Id :
           backgroundColour = player2Colour;
           textColour = player2TextColour;
-        return;
+          return;
         case ProximityGameState.Player3Id :
           backgroundColour = player3Colour;
           textColour = player3TextColour;
-        return;
+          return;
         case ProximityGameState.Player4Id :
           backgroundColour = player4Colour;
           textColour = player4TextColour;
-        return;
+          return;
         default :
           backgroundColour = player1Colour;
           textColour = player1TextColour;
-        return;
+          return;
       }
     }
 

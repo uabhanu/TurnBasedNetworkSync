@@ -13,14 +13,16 @@ namespace Runtime.Transport
 
     private static readonly int CommandPayloadSize = GetBlittedSize<CommandPacket>();
     private static readonly int HeaderByteSize = GetBlittedSize<PacketHeader>();
+    private static readonly int HoverPreviewPayloadSize = GetBlittedSize<HoverPreviewPacket>();
     private static readonly int MatchHandshakePayloadSize = GetBlittedSize<MatchHandshakePacket>();
     private static readonly int SnapshotResyncPayloadSize = GetBlittedSize<SnapshotResyncPacket>();
     private static readonly int StateHashDigestPayloadSize = GetBlittedSize<StateHashDigestPacket>();
 
     public static readonly int CommandPacketSize = HeaderByteSize + CommandPayloadSize;
     public static readonly int HeaderSize = HeaderByteSize;
+    public static readonly int HoverPreviewPacketSize = HeaderByteSize + HoverPreviewPayloadSize;
     public static readonly int MatchHandshakePacketSize = HeaderByteSize + MatchHandshakePayloadSize;
-    public static readonly int MaxPacketSize = HeaderByteSize + Math.Max(Math.Max(MatchHandshakePayloadSize , CommandPayloadSize) , Math.Max(StateHashDigestPayloadSize , SnapshotResyncPayloadSize));
+    public static readonly int MaxPacketSize = HeaderByteSize + Math.Max(Math.Max(Math.Max(MatchHandshakePayloadSize , CommandPayloadSize) , HoverPreviewPayloadSize) , Math.Max(StateHashDigestPayloadSize , SnapshotResyncPayloadSize));
     public static readonly int SnapshotResyncPacketSize = HeaderByteSize + SnapshotResyncPayloadSize;
     public static readonly int StateHashDigestPacketSize = HeaderByteSize + StateHashDigestPayloadSize;
 
@@ -58,6 +60,10 @@ namespace Runtime.Transport
     public static bool TryEncodeSnapshotResync(in SnapshotResyncPacket packet , Span<byte> destination , out int bytesWritten) => TryEncode(PacketType.SnapshotResync , in packet , SnapshotResyncPayloadSize , destination , out bytesWritten);
 
     public static bool TryDecodeSnapshotResync(ReadOnlySpan<byte> source , out SnapshotResyncPacket packet) => TryDecode(PacketType.SnapshotResync , SnapshotResyncPayloadSize , source , out packet);
+
+    public static bool TryEncodeHoverPreview(in HoverPreviewPacket packet , Span<byte> destination , out int bytesWritten) => TryEncode(PacketType.HoverPreview , in packet , HoverPreviewPayloadSize , destination , out bytesWritten);
+
+    public static bool TryDecodeHoverPreview(ReadOnlySpan<byte> source , out HoverPreviewPacket packet) => TryDecode(PacketType.HoverPreview , HoverPreviewPayloadSize , source , out packet);
 
     private static bool TryEncode<TPacket>(PacketType type , in TPacket packet , int payloadSize , Span<byte> destination , out int bytesWritten) where TPacket : struct
     {

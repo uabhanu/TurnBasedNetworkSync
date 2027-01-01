@@ -149,6 +149,42 @@ namespace Tests.Editor.Transport
     }
 
     [Test]
+    public void HoverPreviewPacket_EncodeAndDecodeRoundTrip_PreservesAllFields_WithZeroHeapAllocations()
+    {
+      WarmUpJitPaths();
+
+      byte[] buffer = new byte[ProximityPacketCodec.MaxPacketSize];
+      HoverPreviewPacket original = new() { SimulationTick = TickTwo , SenderPlayerId = ProximityGameState.Player2Id , CellIndex = CellThree };
+      HoverPreviewPacket cleared = new() { SimulationTick = TickTwo , SenderPlayerId = ProximityGameState.Player2Id , CellIndex = HoverPreviewPacket.ClearedCellIndex };
+
+      long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+
+      bool encoded = ProximityPacketCodec.TryEncodeHoverPreview(in original , buffer , out int bytesWritten);
+      ReadOnlySpan<byte> frame = new(buffer , ZeroOffset , bytesWritten);
+      bool peeked = ProximityPacketCodec.TryPeekHeader(frame , out PacketHeader header);
+      bool decoded = ProximityPacketCodec.TryDecodeHoverPreview(frame , out HoverPreviewPacket result);
+
+      bool encodedClear = ProximityPacketCodec.TryEncodeHoverPreview(in cleared , buffer , out int clearBytesWritten);
+      ReadOnlySpan<byte> clearFrame = new(buffer , ZeroOffset , clearBytesWritten);
+      bool decodedClear = ProximityPacketCodec.TryDecodeHoverPreview(clearFrame , out HoverPreviewPacket clearResult);
+
+      long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+      Assert.That(allocatedBytes , Is.EqualTo(ZeroAllocatedBytes));
+      Assert.That(encoded , Is.True);
+      Assert.That(bytesWritten , Is.EqualTo(ProximityPacketCodec.HoverPreviewPacketSize));
+      Assert.That(peeked , Is.True);
+      Assert.That(header.ProtocolVersion , Is.EqualTo(PacketHeader.CurrentProtocolVersion));
+      Assert.That(header.Type , Is.EqualTo(PacketType.HoverPreview));
+      Assert.That(decoded , Is.True);
+      Assert.That(result , Is.EqualTo(original));
+      Assert.That(encodedClear , Is.True);
+      Assert.That(clearBytesWritten , Is.EqualTo(ProximityPacketCodec.HoverPreviewPacketSize));
+      Assert.That(decodedClear , Is.True);
+      Assert.That(clearResult , Is.EqualTo(cleared));
+    }
+
+    [Test]
     public void Codec_RejectsUndersizedBuffersMismatchedTypesBadVersionAndTruncatedPayloads()
     {
       byte[] shortBuffer = new byte[ShortBufferLength];
@@ -168,6 +204,7 @@ namespace Tests.Editor.Transport
       Assert.That(ProximityPacketCodec.TryDecodeMatchHandshake(validFrame , out _) , Is.False);
       Assert.That(ProximityPacketCodec.TryDecodeStateHashDigest(validFrame , out _) , Is.False);
       Assert.That(ProximityPacketCodec.TryDecodeSnapshotResync(validFrame , out _) , Is.False);
+      Assert.That(ProximityPacketCodec.TryDecodeHoverPreview(validFrame , out _) , Is.False);
 
       ReadOnlySpan<byte> truncatedFrame = new(validBuffer , ZeroOffset , bytesWritten - TruncatedByteCount);
       Assert.That(ProximityPacketCodec.TryPeekHeader(truncatedFrame , out _) , Is.False);
@@ -185,9 +222,11 @@ namespace Tests.Editor.Transport
       Assert.That(ProximityPacketCodec.HeaderSize , Is.EqualTo(ExpectedHeaderByteSize));
       Assert.That(ProximityPacketCodec.MatchHandshakePacketSize , Is.GreaterThan(ProximityPacketCodec.HeaderSize));
       Assert.That(ProximityPacketCodec.CommandPacketSize , Is.GreaterThan(ProximityPacketCodec.HeaderSize));
+      Assert.That(ProximityPacketCodec.HoverPreviewPacketSize , Is.GreaterThan(ProximityPacketCodec.HeaderSize));
       Assert.That(ProximityPacketCodec.StateHashDigestPacketSize , Is.GreaterThan(ProximityPacketCodec.HeaderSize));
       Assert.That(ProximityPacketCodec.SnapshotResyncPacketSize , Is.GreaterThan(ProximityPacketCodec.CommandPacketSize));
       Assert.That(ProximityPacketCodec.MaxPacketSize , Is.GreaterThanOrEqualTo(ProximityPacketCodec.SnapshotResyncPacketSize));
+      Assert.That(ProximityPacketCodec.MaxPacketSize , Is.GreaterThanOrEqualTo(ProximityPacketCodec.HoverPreviewPacketSize));
     }
 
     private static ProximityRollbackReconciler CreateProgressedFourPlayerReconciler()
@@ -229,6 +268,10 @@ namespace Tests.Editor.Transport
       ProximityPacketCodec.TryEncodeSnapshotResync(in snapshot , buffer , out int snapshotBytes);
       ProximityPacketCodec.TryDecodeSnapshotResync(new ReadOnlySpan<byte>(buffer , ZeroOffset , snapshotBytes) , out _);
       _ = snapshot.State.ComputeStateHash();
+
+      HoverPreviewPacket hover = new() { SimulationTick = TickZero , SenderPlayerId = ProximityGameState.Player1Id , CellIndex = CellZero };
+      ProximityPacketCodec.TryEncodeHoverPreview(in hover , buffer , out int hoverBytes);
+      ProximityPacketCodec.TryDecodeHoverPreview(new ReadOnlySpan<byte>(buffer , ZeroOffset , hoverBytes) , out _);
     }
   }
 }

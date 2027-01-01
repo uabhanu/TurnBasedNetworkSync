@@ -41,6 +41,8 @@ namespace Runtime.Transport
     private SessionSyncMetrics _metrics;
     private uint _nextLocalCommandId;
     private uint _nextOutboundSequenceNumber;
+    private byte _remoteHoveredCellIndex = HoverPreviewPacket.ClearedCellIndex;
+    private byte _remoteHoveredPlayerId = ProximityGameState.EmptyOwner;
     private ulong _trackedAiStateHash;
 
     public const float DefaultAiTurnDelaySeconds = 0.65f;
@@ -58,6 +60,9 @@ namespace Runtime.Transport
     public bool IsMatchActive => _isMatchActive;
     public bool IsOnline => _transport != null && _transport.IsConnected;
     public bool IsActivePlayerAi => _isMatchActive && _reconciler.IsInitialised && _reconciler.CurrentState.MatchPhase != MatchPhase.Completed && SeatMaskUtility.IsSeatSet(_aiSeatMask , _reconciler.CurrentState.ActivePlayerId);
+    public byte RemoteHoveredPlayerId => _remoteHoveredPlayerId;
+    public byte RemoteHoveredCellIndex => _remoteHoveredCellIndex;
+    public bool HasRemoteHoverPreview => _remoteHoveredCellIndex != HoverPreviewPacket.ClearedCellIndex;
 
     public float PendingAiTurnRemainingSeconds
     {
@@ -178,6 +183,8 @@ namespace Runtime.Transport
       bool accepted = _reconciler.TrySubmitCommand(in command , out didRollback);
       if(!accepted) { return false; }
 
+      ClearRemoteHoverPreview();
+
       if(_transport == null) { return true; }
 
       BroadcastCommandPacket(in command);
@@ -235,6 +242,32 @@ namespace Runtime.Transport
       return sent;
     }
 
+    public bool TrySendHoverPreview(byte cellIndex)
+    {
+      if(!_isMatchActive || !IsOnline || !_reconciler.IsInitialised) { return false; }
+
+      ProximityGameState currentState = _reconciler.CurrentState;
+      if(currentState.MatchPhase == MatchPhase.Completed) { return false; }
+
+      if(currentState.ActivePlayerId != _localPlayerId || SeatMaskUtility.IsSeatSet(_aiSeatMask , _localPlayerId)) { return false; }
+
+      if(cellIndex != HoverPreviewPacket.ClearedCellIndex && (cellIndex >= ProximityGameState.TotalCells || currentState.Owners[cellIndex] != ProximityGameState.EmptyOwner)) { return false; }
+
+      HoverPreviewPacket packet = new() { SimulationTick = currentState.SimulationTick , SenderPlayerId = _localPlayerId , CellIndex = cellIndex };
+      if(!ProximityPacketCodec.TryEncodeHoverPreview(in packet , _sendBuffer , out int bytesWritten)) { return false; }
+
+      ReadOnlySpan<byte> frame = new(_sendBuffer , ZeroOffset , bytesWritten);
+      return _transport.TryBroadcast(frame , TransportDeliveryMode.Unreliable);
+    }
+
+    public bool TryClearHoverPreview() => TrySendHoverPreview(HoverPreviewPacket.ClearedCellIndex);
+
+    public void ClearRemoteHoverPreview()
+    {
+      _remoteHoveredPlayerId = ProximityGameState.EmptyOwner;
+      _remoteHoveredCellIndex = HoverPreviewPacket.ClearedCellIndex;
+    }
+
     public int Poll()
     {
       if(_transport == null || !_transport.IsConnected) { return ZeroCount; }
@@ -264,6 +297,7 @@ namespace Runtime.Transport
       _nextOutboundSequenceNumber = InitialSequenceNumber;
       _metrics = new() { Status = SessionSyncStatus.Synchronised };
       ResetAiTurnTimer();
+      ClearRemoteHoverPreview();
     }
 
     private void ResetAiTurnTimer()
@@ -293,6 +327,7 @@ namespace Runtime.Transport
       _nextLocalCommandId += CommandIdIncrement;
       dispatchedCommand = command;
       ResetAiTurnTimer();
+      ClearRemoteHoverPreview();
 
       if(_transport != null) { BroadcastCommandPacket(in command); }
 
@@ -323,6 +358,7 @@ namespace Runtime.Transport
         case PacketType.Command : HandleCommand(senderPeerId , frame); break;
         case PacketType.StateHashDigest : HandleStateHashDigest(senderPeerId , frame); break;
         case PacketType.SnapshotResync : HandleSnapshotResync(senderPeerId , frame); break;
+        case PacketType.HoverPreview : HandleHoverPreview(senderPeerId , frame); break;
       }
     }
 
@@ -355,6 +391,7 @@ namespace Runtime.Transport
       bool accepted = _reconciler.TrySubmitCommand(in packet.Command , out _);
       if(!accepted) { return; }
 
+      ClearRemoteHoverPreview();
       _metrics.CommandsReceived += CounterIncrement;
       TryBroadcastPeriodicDigestIfDue();
     }
@@ -423,8 +460,34 @@ namespace Runtime.Transport
       _metrics.Status = SessionSyncStatus.Synchronised;
       _lastBroadcastDigestTick = packet.AuthoritativeTick;
       ResetAiTurnTimer();
+      ClearRemoteHoverPreview();
 
       TrySendStateHashDigest(_hostPeerId , TransportDeliveryMode.Reliable);
+    }
+
+    private void HandleHoverPreview(byte senderPeerId , ReadOnlySpan<byte> frame)
+    {
+      if(!_isMatchActive || !_reconciler.IsInitialised || senderPeerId == _localPlayerId) { return; }
+
+      if(!ProximityPacketCodec.TryDecodeHoverPreview(frame , out HoverPreviewPacket packet)) { return; }
+
+      if(packet.SenderPlayerId != senderPeerId) { return; }
+
+      ProximityGameState currentState = _reconciler.CurrentState;
+      if(currentState.MatchPhase == MatchPhase.Completed || packet.SimulationTick != currentState.SimulationTick) { return; }
+
+      if(packet.SenderPlayerId != currentState.ActivePlayerId || SeatMaskUtility.IsSeatSet(_aiSeatMask , packet.SenderPlayerId)) { return; }
+
+      if(packet.CellIndex == HoverPreviewPacket.ClearedCellIndex)
+      {
+        ClearRemoteHoverPreview();
+        return;
+      }
+
+      if(packet.CellIndex >= ProximityGameState.TotalCells || currentState.Owners[packet.CellIndex] != ProximityGameState.EmptyOwner) { return; }
+
+      _remoteHoveredPlayerId = packet.SenderPlayerId;
+      _remoteHoveredCellIndex = packet.CellIndex;
     }
 
     private void TryBroadcastPeriodicDigestIfDue()
