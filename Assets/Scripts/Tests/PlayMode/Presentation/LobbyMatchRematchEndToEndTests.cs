@@ -29,6 +29,9 @@ namespace Tests.PlayMode.Presentation
     private const ushort WinnerScoreP1 = 120;
     private const long ZeroAllocatedBytes = 0L;
     private const float ZeroSeconds = 0.0f;
+    
+    private bool _hadSavedDisplayName;
+    private string _savedDisplayName;
 
     private ScriptableEventInt _cellSelectedEvent;
     private ScriptableEventNetworkDiagnosticsSnapshot _diagnosticsUpdatedEvent;
@@ -51,6 +54,10 @@ namespace Tests.PlayMode.Presentation
     [SetUp]
     public void SetUp()
     {
+      _hadSavedDisplayName = PlayerPrefs.HasKey(PlayerDisplayNameUtility.PlayerPrefsKey);
+      _savedDisplayName = _hadSavedDisplayName ? PlayerPrefs.GetString(PlayerDisplayNameUtility.PlayerPrefsKey) : string.Empty;
+      PlayerPrefs.DeleteKey(PlayerDisplayNameUtility.PlayerPrefsKey);
+      
       _cellSelectedEvent = ScriptableObject.CreateInstance<ScriptableEventInt>();
       _diagnosticsUpdatedEvent = ScriptableObject.CreateInstance<ScriptableEventNetworkDiagnosticsSnapshot>();
       _stateUpdatedEvent = ScriptableObject.CreateInstance<ScriptableEventProximityGameState>();
@@ -99,6 +106,11 @@ namespace Tests.PlayMode.Presentation
     [TearDown]
     public void TearDown()
     {
+      if(_hadSavedDisplayName) { PlayerPrefs.SetString(PlayerDisplayNameUtility.PlayerPrefsKey , _savedDisplayName); }
+      else { PlayerPrefs.DeleteKey(PlayerDisplayNameUtility.PlayerPrefsKey); }
+
+      PlayerPrefs.Save();
+      
       if(_runnerObject != null) Object.DestroyImmediate(_runnerObject);
 
       if(_lobbyObject != null) Object.DestroyImmediate(_lobbyObject);
