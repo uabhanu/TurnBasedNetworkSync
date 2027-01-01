@@ -3,11 +3,14 @@ namespace Runtime.Lobby
   using State;
   using System;
   using System.Buffers.Binary;
+  using System.Text;
   using Transport;
 
   public static class LobbyPacketCodec
   {
     private const int AssignedPeerOffset = 2;
+    private const int DisplayNameLengthByteSize = 1;
+    private const int DisplayNameLengthOffset = 2;
     private const int ErrorCodeOffset = 2;
     private const byte FalseByte = 0;
     private const int HandshakeAiSeatMaskOffset = 13;
@@ -24,7 +27,7 @@ namespace Runtime.Lobby
     private const int JoinProtocolVersionOffset = 3;
     private const int JoinRequestedPlayerCountOffset = 2;
     private const byte MaxErrorCodeValue = (byte)LobbyErrorCode.SeatUnavailable;
-    private const byte MaxMessageTypeValue = (byte)LobbyMessageType.RejoinAck;
+    private const byte MaxMessageTypeValue = (byte)LobbyMessageType.SeatProfiles;
     private const byte MaxPhaseValue = (byte)LobbyRoomPhase.Closed;
     private const int MaxPlayerCountOffset = 4;
     private const byte MaxReadyByteValue = 1;
@@ -41,6 +44,7 @@ namespace Runtime.Lobby
     private const int RejoinProtocolVersionOffset = 3;
     private const int RejoinSeatIdOffset = 2;
     private const int SenderChannelOffset = 0;
+    private const int StartIndex = 0;
     private const byte TrueByte = 1;
     private const byte UnassignedPeerId = 0;
     private const int ZeroBytes = 0;
@@ -51,11 +55,15 @@ namespace Runtime.Lobby
     public const int HeaderByteSize = 2;
     public const int JoinRoomFrameSize = 4;
     public const int MatchHandshakeFrameSize = 14;
-    public const int MaxControlFrameSize = 16;
+    public const int MaxControlFrameSize = 128;
     public const int RejoinAckFrameSize = 6;
     public const int RejoinSeatFrameSize = 4;
     public const int RoomErrorFrameSize = 3;
+    public const int SeatProfilesMaxFrameSize = HeaderByteSize + (ProximityGameState.MaxPlayerCount * (DisplayNameLengthByteSize + PlayerDisplayNameUtility.MaxDisplayNameByteLength));
+    public const int SeatProfilesMinFrameSize = HeaderByteSize + ProximityGameState.MaxPlayerCount;
     public const int SeatRosterFrameSize = 8;
+    public const int SetDisplayNameHeaderSize = 3;
+    public const int SetDisplayNameMaxFrameSize = SetDisplayNameHeaderSize + PlayerDisplayNameUtility.MaxDisplayNameByteLength;
     public const int SetReadyFrameSize = 3;
 
     public static bool TryPeekMessageType(ReadOnlySpan<byte> source , out LobbyMessageType messageType)
@@ -294,6 +302,100 @@ namespace Runtime.Lobby
       if(!IsValidRejoinAck(in candidate)) { return false; }
 
       ack = candidate;
+      return true;
+    }
+
+    public static bool TryEncodeSetDisplayName(string rawDisplayName , Span<byte> destination , out int bytesWritten)
+    {
+      bytesWritten = ZeroBytes;
+
+      string sanitised = PlayerDisplayNameUtility.Sanitise(rawDisplayName);
+      int nameByteLength = sanitised.Length > ZeroBytes ? Encoding.UTF8.GetByteCount(sanitised) : ZeroBytes;
+      int totalBytes = SetDisplayNameHeaderSize + nameByteLength;
+
+      if(nameByteLength > PlayerDisplayNameUtility.MaxDisplayNameByteLength || destination.Length < totalBytes) { return false; }
+
+      destination[SenderChannelOffset] = ControlChannelSenderId;
+      destination[MessageTypeOffset] = (byte)LobbyMessageType.SetDisplayName;
+      destination[DisplayNameLengthOffset] = (byte)nameByteLength;
+
+      if(nameByteLength > ZeroBytes) { Encoding.UTF8.GetBytes(sanitised.AsSpan() , destination.Slice(SetDisplayNameHeaderSize , nameByteLength)); }
+
+      bytesWritten = totalBytes;
+      return true;
+    }
+
+    public static bool TryDecodeSetDisplayName(ReadOnlySpan<byte> source , out string displayName)
+    {
+      displayName = string.Empty;
+
+      if(source.Length < SetDisplayNameHeaderSize || !TryPeekMessageType(source , out LobbyMessageType messageType) || messageType != LobbyMessageType.SetDisplayName) { return false; }
+
+      byte nameByteLength = source[DisplayNameLengthOffset];
+      if(nameByteLength > PlayerDisplayNameUtility.MaxDisplayNameByteLength || source.Length < SetDisplayNameHeaderSize + nameByteLength) { return false; }
+
+      if(nameByteLength == ZeroBytes) { return true; }
+
+      displayName = PlayerDisplayNameUtility.Sanitise(Encoding.UTF8.GetString(source.Slice(SetDisplayNameHeaderSize , nameByteLength)));
+      return true;
+    }
+
+    public static bool TryEncodeSeatProfiles(ReadOnlySpan<string> seatDisplayNames , Span<byte> destination , out int bytesWritten)
+    {
+      bytesWritten = ZeroBytes;
+
+      if(seatDisplayNames.Length < ProximityGameState.MaxPlayerCount || destination.Length < SeatProfilesMinFrameSize) { return false; }
+
+      destination[SenderChannelOffset] = ControlChannelSenderId;
+      destination[MessageTypeOffset] = (byte)LobbyMessageType.SeatProfiles;
+      int cursor = HeaderByteSize;
+
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        string sanitised = PlayerDisplayNameUtility.Sanitise(seatDisplayNames[i]);
+        int nameByteLength = sanitised.Length > ZeroBytes ? Encoding.UTF8.GetByteCount(sanitised) : ZeroBytes;
+
+        if(nameByteLength > PlayerDisplayNameUtility.MaxDisplayNameByteLength || cursor + DisplayNameLengthByteSize + nameByteLength > destination.Length) { return false; }
+
+        destination[cursor++] = (byte)nameByteLength;
+        if(nameByteLength > ZeroBytes)
+        {
+          Encoding.UTF8.GetBytes(sanitised.AsSpan() , destination.Slice(cursor , nameByteLength));
+          cursor += nameByteLength;
+        }
+      }
+
+      bytesWritten = cursor;
+      return true;
+    }
+
+    public static bool TryDecodeSeatProfiles(ReadOnlySpan<byte> source , Span<string> seatDisplayNames)
+    {
+      if(seatDisplayNames.Length < ProximityGameState.MaxPlayerCount || source.Length < SeatProfilesMinFrameSize || !TryPeekMessageType(source , out LobbyMessageType messageType) || messageType != LobbyMessageType.SeatProfiles) { return false; }
+
+      int validationCursor = HeaderByteSize;
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        if(validationCursor >= source.Length) { return false; }
+
+        byte nameByteLength = source[validationCursor++];
+        if(nameByteLength > PlayerDisplayNameUtility.MaxDisplayNameByteLength || validationCursor + nameByteLength > source.Length) { return false; }
+
+        validationCursor += nameByteLength;
+      }
+
+      int readCursor = HeaderByteSize;
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        byte nameByteLength = source[readCursor++];
+        if(nameByteLength == ZeroBytes) { seatDisplayNames[i] = string.Empty; }
+        else
+        {
+          seatDisplayNames[i] = PlayerDisplayNameUtility.Sanitise(Encoding.UTF8.GetString(source.Slice(readCursor , nameByteLength)));
+          readCursor += nameByteLength;
+        }
+      }
+
       return true;
     }
 

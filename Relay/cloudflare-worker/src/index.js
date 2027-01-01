@@ -13,6 +13,8 @@ const MSG_MATCH_HANDSHAKE = 4;
 const MSG_ROOM_ERROR = 5;
 const MSG_REJOIN_SEAT = 6;
 const MSG_REJOIN_ACK = 7;
+const MSG_SET_DISPLAY_NAME = 8;
+const MSG_SEAT_PROFILES = 9;
 
 const PHASE_WAITING = 2;
 const PHASE_IN_MATCH = 4;
@@ -27,19 +29,47 @@ const ERR_SEAT_UNAVAILABLE = 8;
 const JOIN_FRAME_SIZE = 4;
 const REJOIN_SEAT_FRAME_SIZE = 4;
 const SET_READY_FRAME_SIZE = 3;
+const SET_DISPLAY_NAME_HEADER_SIZE = 3;
+const MAX_DISPLAY_NAME_CHARS = 16;
+const MAX_DISPLAY_NAME_BYTES = 24;
 const HANDSHAKE_FRAME_SIZE = 14;
 const HANDSHAKE_PLAYER_COUNT_OFFSET = 6;
 const HANDSHAKE_ASSIGNED_PEER_OFFSET = 7;
 const HANDSHAKE_AI_SEAT_MASK_OFFSET = 13;
+
 const RELAY_HEADER_SIZE = 3;
 const BROADCAST_TARGET_ID = 0;
 const EMPTY_MATCH_GRACE_MS = 300000;
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type"
 };
+
+function sanitiseDisplayName(raw) {
+  if (typeof raw !== "string") {
+    return "";
+  }
+
+  let cleaned = raw
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (cleaned.length > MAX_DISPLAY_NAME_CHARS) {
+    cleaned = cleaned.slice(0, MAX_DISPLAY_NAME_CHARS).trim();
+  }
+
+  while (cleaned.length > 0 && textEncoder.encode(cleaned).length > MAX_DISPLAY_NAME_BYTES) {
+    cleaned = cleaned.slice(0, -1).trim();
+  }
+
+  return cleaned;
+}
 
 export default {
   async fetch(request, env) {
@@ -88,10 +118,8 @@ export class ProximityRoomDurableObject extends DurableObject {
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ seatId: 0, ready: false });
-
+    server.serializeAttachment({ seatId: 0, ready: false, displayName: "" });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -133,6 +161,7 @@ export class ProximityRoomDurableObject extends DurableObject {
     if (stored) {
       return stored;
     }
+
     return { maxPlayers: MAX_PLAYERS, hostPeerId: 0, phase: PHASE_WAITING, aiSeatMask: 0 };
   }
 
@@ -148,11 +177,47 @@ export class ProximityRoomDurableObject extends DurableObject {
         seated.set(att.seatId, { sock, att });
       }
     }
+
     return seated;
   }
 
   sendError(ws, errorCode) {
     ws.send(new Uint8Array([CONTROL_SENDER_ID, MSG_ROOM_ERROR, errorCode]));
+  }
+
+  broadcastSeatProfiles() {
+    const seated = this.getSeatSockets();
+    if (seated.size === 0) {
+      return;
+    }
+
+    const encodedNames = [];
+    let totalBytes = 2;
+
+    for (let seat = 1; seat <= MAX_PLAYERS; seat++) {
+      const entry = seated.get(seat);
+      const cleanName = entry ? sanitiseDisplayName(entry.att.displayName || "") : "";
+      const utf8 = cleanName.length > 0 ? textEncoder.encode(cleanName) : new Uint8Array(0);
+      encodedNames.push(utf8);
+      totalBytes += 1 + utf8.length;
+    }
+
+    const frame = new Uint8Array(totalBytes);
+    frame[0] = CONTROL_SENDER_ID;
+    frame[1] = MSG_SEAT_PROFILES;
+
+    let offset = 2;
+    for (const utf8 of encodedNames) {
+      frame[offset++] = utf8.length;
+      if (utf8.length > 0) {
+        frame.set(utf8, offset);
+        offset += utf8.length;
+      }
+    }
+
+    for (const entry of seated.values()) {
+      entry.sock.send(frame);
+    }
   }
 
   broadcastRoster(meta) {
@@ -182,6 +247,8 @@ export class ProximityRoomDurableObject extends DurableObject {
         ])
       );
     }
+
+    this.broadcastSeatProfiles();
   }
 
   async handleControlFrame(ws, bytes) {
@@ -191,7 +258,7 @@ export class ProximityRoomDurableObject extends DurableObject {
 
     const msgType = bytes[1];
     const meta = await this.getRoomMeta();
-    const att = ws.deserializeAttachment() || { seatId: 0, ready: false };
+    const att = ws.deserializeAttachment() || { seatId: 0, ready: false, displayName: "" };
 
     if (msgType === MSG_JOIN_ROOM) {
       if (bytes.length < JOIN_FRAME_SIZE) {
@@ -200,7 +267,6 @@ export class ProximityRoomDurableObject extends DurableObject {
 
       const requestedPlayers = bytes[2];
       const protocolVersion = bytes[3];
-
       if (protocolVersion !== PROTOCOL_VERSION) {
         this.sendError(ws, ERR_PROTOCOL_MISMATCH);
         return;
@@ -240,10 +306,32 @@ export class ProximityRoomDurableObject extends DurableObject {
         meta.hostPeerId = assignedSeat;
       }
 
-      ws.serializeAttachment({ seatId: assignedSeat, ready: false });
+      ws.serializeAttachment({ seatId: assignedSeat, ready: false, displayName: att.displayName || "" });
       await this.ctx.storage.deleteAlarm();
       await this.saveRoomMeta(meta);
       this.broadcastRoster(meta);
+      return;
+    }
+
+    if (msgType === MSG_SET_DISPLAY_NAME) {
+      if (bytes.length < SET_DISPLAY_NAME_HEADER_SIZE) {
+        return;
+      }
+
+      const byteLength = bytes[2];
+      if (byteLength > MAX_DISPLAY_NAME_BYTES || bytes.length < SET_DISPLAY_NAME_HEADER_SIZE + byteLength) {
+        return;
+      }
+
+      const rawName = byteLength > 0
+        ? textDecoder.decode(bytes.subarray(SET_DISPLAY_NAME_HEADER_SIZE, SET_DISPLAY_NAME_HEADER_SIZE + byteLength))
+        : "";
+      att.displayName = sanitiseDisplayName(rawName);
+      ws.serializeAttachment(att);
+
+      if (att.seatId >= 1 && att.seatId <= MAX_PLAYERS && meta.phase === PHASE_WAITING) {
+        this.broadcastSeatProfiles();
+      }
       return;
     }
 
@@ -254,19 +342,13 @@ export class ProximityRoomDurableObject extends DurableObject {
 
       const requestedSeat = bytes[2];
       const protocolVersion = bytes[3];
-
       if (protocolVersion !== PROTOCOL_VERSION) {
         this.sendError(ws, ERR_PROTOCOL_MISMATCH);
         return;
       }
 
       const seatBit = 1 << (requestedSeat - 1);
-      if (
-        meta.phase !== PHASE_IN_MATCH ||
-        requestedSeat < 1 ||
-        requestedSeat > meta.maxPlayers ||
-        ((meta.aiSeatMask || 0) & seatBit) !== 0
-      ) {
+      if (meta.phase !== PHASE_IN_MATCH || requestedSeat < 1 || requestedSeat > meta.maxPlayers || ((meta.aiSeatMask || 0) & seatBit) !== 0) {
         this.sendError(ws, ERR_SEAT_UNAVAILABLE);
         return;
       }
@@ -278,7 +360,7 @@ export class ProximityRoomDurableObject extends DurableObject {
         return;
       }
 
-      ws.serializeAttachment({ seatId: requestedSeat, ready: true });
+      ws.serializeAttachment({ seatId: requestedSeat, ready: true, displayName: att.displayName || "" });
       await this.ctx.storage.deleteAlarm();
       ws.send(
         new Uint8Array([
@@ -396,7 +478,7 @@ export class ProximityRoomDurableObject extends DurableObject {
     }
 
     const disconnectedSeat = att.seatId;
-    ws.serializeAttachment({ seatId: 0, ready: false });
+    ws.serializeAttachment({ seatId: 0, ready: false, displayName: "" });
 
     const meta = await this.getRoomMeta();
     const seated = this.getSeatSockets();
@@ -417,6 +499,7 @@ export class ProximityRoomDurableObject extends DurableObject {
           lowestSeat = seatId;
         }
       }
+
       meta.hostPeerId = lowestSeat <= MAX_PLAYERS ? lowestSeat : 0;
       await this.saveRoomMeta(meta);
     }

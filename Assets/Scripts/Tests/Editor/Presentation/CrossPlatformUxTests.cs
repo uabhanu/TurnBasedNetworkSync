@@ -23,8 +23,7 @@ namespace Tests.Editor.Presentation
     private const int LandscapeScreenWidth = 844;
     private const int PortraitScreenHeight = 844;
     private const int PortraitScreenWidth = 390;
-    private const string SamplePastedRoomCode = "AB12CD";
-    private const string SamplePastedRoomCodeWithPadding = "  AB12CD  ";
+    private const string SampleRoomCode = "AB12CD";
     private const uint TestSeed = 2027u;
     private const long ZeroAllocatedBytes = 0L;
     private const int ZeroCount = 0;
@@ -208,23 +207,23 @@ namespace Tests.Editor.Presentation
     }
 
     [Test]
-    public void LobbyView_MobileRoomCodeEntry_DisablesAutoCorrectAndSupportsClipboardPaste()
+    public void LobbyView_MobileRoomCodeEntry_DisablesAutoCorrectAndGatesJoinButtonOnInput()
     {
       _hostObject = new("CrossPlatformLobbyInputTest");
       ProximityLobbyView lobbyView = _hostObject.AddComponent<ProximityLobbyView>();
       lobbyView.InitialiseLobby(new());
+      lobbyView.InvokeSelectOnlineMultiplayer();
 
       Assert.That(lobbyView.IsJoinInputAutoCorrectionEnabled , Is.False);
       Assert.That(lobbyView.JoinInputKeyboardType , Is.EqualTo(TouchScreenKeyboardType.ASCIICapable));
+      Assert.That(lobbyView.IsJoinButtonEnabled , Is.False);
 
-      string previousClipboard = GUIUtility.systemCopyBuffer;
-      try
-      {
-        GUIUtility.systemCopyBuffer = SamplePastedRoomCodeWithPadding;
-        lobbyView.InvokePasteInvite();
-        Assert.That(lobbyView.DisplayedJoinInputText , Is.EqualTo(SamplePastedRoomCode));
-      }
-      finally { GUIUtility.systemCopyBuffer = previousClipboard; }
+      lobbyView.InvokeSetJoinInputText(SampleRoomCode);
+      Assert.That(lobbyView.DisplayedJoinInputText , Is.EqualTo(SampleRoomCode));
+      Assert.That(lobbyView.IsJoinButtonEnabled , Is.True);
+
+      lobbyView.InvokeSetJoinInputText(string.Empty);
+      Assert.That(lobbyView.IsJoinButtonEnabled , Is.False);
     }
 
     [Test]

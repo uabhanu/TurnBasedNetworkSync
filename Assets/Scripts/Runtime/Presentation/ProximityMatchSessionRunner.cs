@@ -11,8 +11,11 @@ namespace Runtime.Presentation
   {
     private const int MinCellIndex = 0;
     private const int SeedTicksShift = 32;
+    private const int StartIndex = 0;
     private const byte UnrestrictedSeatId = 0;
     private const ushort ZeroRttMs = 0;
+
+    private readonly string[] _seatDisplayNamesBuffer = new string[ProximityGameState.MaxPlayerCount];
 
     private LiveMatchSessionCoordinator _coordinator;
     private bool _isBound;
@@ -231,7 +234,8 @@ namespace Runtime.Presentation
       if(hudView != null)
       {
         byte aiMask = _coordinator.Session != null ? _coordinator.Session.AiSeatMask : SeatMaskUtility.EmptyMask;
-        hudView.SetSeatContext(_coordinator.LocalPlayerId , aiMask);
+        PopulateSeatDisplayNames();
+        hudView.SetSeatContext(_coordinator.LocalPlayerId , aiMask , _seatDisplayNamesBuffer);
         hudView.SetRematchAvailable(phase == LiveSessionPhase.SinglePlayer);
         hudView.SetLifecycleBanner(_coordinator.LifecycleState);
         hudView.HideMatchResults();
@@ -257,6 +261,17 @@ namespace Runtime.Presentation
     }
 
     private void HandleRematchRequested() => TryRematch();
+
+    private void PopulateSeatDisplayNames()
+    {
+      if(lobbyView != null && lobbyView.Controller != null)
+      {
+        lobbyView.Controller.CopyResolvedSeatDisplayNames(_seatDisplayNamesBuffer);
+        return;
+      }
+
+      for(int i = StartIndex ; i < _seatDisplayNamesBuffer.Length ; i++) { _seatDisplayNamesBuffer[i] = string.Empty; }
+    }
 
     private static uint GenerateRuntimeSeed()
     {

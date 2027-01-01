@@ -7,6 +7,7 @@ namespace Runtime.Presentation
 
   public sealed class LobbySetupController
   {
+    private const int StartIndex = 0;
     private const byte ZeroMask = 0;
 
     private const string StatusCreateRoomFailed = "Could not create online room.";
@@ -30,6 +31,7 @@ namespace Runtime.Presentation
     private string _inviteUrl = string.Empty;
     private LobbyErrorCode _lastError;
     private RoomLobbyClient _lobbyClient;
+    private string _localDisplayName = string.Empty;
     private bool _localReady;
     private string _pendingJoinCode = string.Empty;
     private string _relayBaseUrl;
@@ -49,6 +51,7 @@ namespace Runtime.Presentation
     public string ActiveRoomCode => _activeRoomCode;
     public string PendingJoinCode => _pendingJoinCode;
     public string InviteUrl => _inviteUrl;
+    public string LocalDisplayName => _localDisplayName;
     public string StatusMessage => _statusMessage;
     public LobbyErrorCode LastError => _lastError;
     public bool LocalReady => _localReady;
@@ -122,6 +125,18 @@ namespace Runtime.Presentation
       if(!string.IsNullOrWhiteSpace(inviteBaseUrl)) { _inviteBaseUrl = inviteBaseUrl; }
 
       RebuildInviteUrl();
+      NotifyChanged();
+    }
+
+    public void SetLocalDisplayName(string rawDisplayName)
+    {
+      string sanitised = PlayerDisplayNameUtility.Sanitise(rawDisplayName);
+      if(string.Equals(_localDisplayName , sanitised , StringComparison.Ordinal)) { return; }
+
+      _localDisplayName = sanitised;
+
+      if(_config.Mode == MatchPlayMode.OnlineMultiplayer && _lobbyClient != null && _lobbyClient.IsSocketConnected && _lobbyClient.Phase != LobbyRoomPhase.InMatch) { _lobbyClient.TrySetDisplayName(_localDisplayName); }
+
       NotifyChanged();
     }
 
@@ -344,10 +359,11 @@ namespace Runtime.Presentation
       RoomSeatRoster previousRoster = _lobbyClient.Roster;
       LobbyErrorCode previousError = _lobbyClient.LastError;
       bool previousHandshake = _lobbyClient.HasReceivedMatchHandshake;
+      uint previousProfileVersion = _lobbyClient.ProfileVersion;
 
       _lobbyClient.Poll();
 
-      bool stateChanged = _lobbyClient.Phase != previousPhase || !_lobbyClient.Roster.Equals(previousRoster) || _lobbyClient.LastError != previousError || _lobbyClient.HasReceivedMatchHandshake != previousHandshake;
+      bool stateChanged = _lobbyClient.Phase != previousPhase || !_lobbyClient.Roster.Equals(previousRoster) || _lobbyClient.LastError != previousError || _lobbyClient.HasReceivedMatchHandshake != previousHandshake || _lobbyClient.ProfileVersion != previousProfileVersion;
 
       if(_lobbyClient.HasJoinedRoom)
       {
@@ -376,6 +392,31 @@ namespace Runtime.Presentation
     {
       RoomSeatRoster roster = Roster;
       return _config.GetSeatOccupancy(seatId , in roster , HasJoinedOnlineRoom);
+    }
+
+    public string GetSeatDisplayName(byte seatId)
+    {
+      if(seatId < ProximityGameState.Player1Id || seatId > ProximityGameState.MaxPlayerCount) { return string.Empty; }
+
+      if(_config.Mode == MatchPlayMode.SinglePlayer) { return seatId == ProximityGameState.Player1Id ? _localDisplayName : string.Empty; }
+
+      if(HasJoinedOnlineRoom)
+      {
+        string syncedName = _lobbyClient.GetSeatDisplayName(seatId);
+        if(!string.IsNullOrEmpty(syncedName)) { return syncedName; }
+
+        return seatId == _lobbyClient.LocalSeatId ? _localDisplayName : string.Empty;
+      }
+
+      return seatId == ProximityGameState.Player1Id ? _localDisplayName : string.Empty;
+    }
+
+    public void CopyResolvedSeatDisplayNames(string[] destination)
+    {
+      if(destination == null) { return; }
+
+      int count = Math.Min(destination.Length , ProximityGameState.MaxPlayerCount);
+      for(int i = StartIndex ; i < count ; i++) { destination[i] = GetSeatDisplayName((byte)(i + ProximityGameState.Player1Id)); }
     }
 
     public static bool TryExtractNormalisedRoomCode(string rawInput , out string normalisedCode)
@@ -418,7 +459,7 @@ namespace Runtime.Presentation
         return false;
       }
 
-      bool started = _lobbyClient.TryConnectAndJoin(_relayBaseUrl , normalisedCode.AsSpan() , _config.PlayerCount);
+      bool started = _lobbyClient.TryConnectAndJoin(_relayBaseUrl , normalisedCode.AsSpan() , _config.PlayerCount , _localDisplayName);
       if(!started)
       {
         _lastError = _lobbyClient.LastError;

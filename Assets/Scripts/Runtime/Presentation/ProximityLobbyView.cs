@@ -89,11 +89,13 @@ namespace Runtime.Presentation
     private const byte ThreePlayers = 3;
     private const byte TwoPlayers = 2;
 
-    private const string ClipboardEmptyStatusText = "Clipboard is empty — copy a room code or invite link first.";
-    private const string ClipboardPastedStatusText = "Pasted room code / link — tap JOIN to connect.";
+    private const string CreateRoomButtonText = "CREATE ROOM";
+    private const string DisplayNameCaptionText = "DISPLAY NAME";
+    private const string DisplayNamePlaceholderText = "ENTER PLAYER NAME (OPTIONAL)";
     private const string InviteCopiedStatusText = "Invite link copied to clipboard.";
+    private const string JoinCodePlaceholderText = "ENTER ROOM CODE OR INVITE LINK";
+    private const string JoinRoomButtonText = "JOIN ROOM";
     private const string LobbyRootName = "proximity-lobby-root";
-    private const string PasteButtonText = "PASTE";
     private const string SeatBadgeAi = "AI BOT";
     private const string SeatBadgeEmpty = "OPEN";
     private const string SeatBadgeHuman = "HUMAN";
@@ -119,6 +121,7 @@ namespace Runtime.Presentation
     private LobbySetupController _controller;
     private Button _copyInviteButton;
     private Button _createRoomButton;
+    private TextField _displayNameField;
     private Button _fourPlayersButton;
     private VisualElement _holeBoundsRow;
     private Button _holesToggleButton;
@@ -141,7 +144,6 @@ namespace Runtime.Presentation
     private Label _minHolesValueLabel;
     private Button _onlineModeButton;
     private VisualElement _onlineSection;
-    private Button _pasteInviteButton;
     private Button _randomTurnsToggleButton;
     private Button _readyToggleButton;
     private Label _roomCodeLabel;
@@ -163,6 +165,9 @@ namespace Runtime.Presentation
     [SerializeField] private string relayBaseUrl = LobbySetupController.DefaultRelayBaseUrl;
     [SerializeField] private string inviteBaseUrl = LobbySetupController.DefaultInviteBaseUrl;
 
+    [Header("Player Profile")]
+    [SerializeField] private bool persistDisplayName = true;
+
     public LobbySetupController Controller
     {
       get
@@ -177,8 +182,12 @@ namespace Runtime.Presentation
     public string DisplayedRoomCodeText => _roomCodeLabel != null ? _roomCodeLabel.text : string.Empty;
     public string DisplayedInviteLinkText => _inviteLinkLabel != null ? _inviteLinkLabel.text : string.Empty;
     public string DisplayedJoinInputText => _joinCodeField != null ? _joinCodeField.value : string.Empty;
+    public string DisplayedDisplayNameText => _displayNameField != null ? _displayNameField.value : string.Empty;
     public string DisplayedStartButtonText => _startMatchButton != null ? _startMatchButton.text : string.Empty;
     public bool IsStartButtonEnabled => _startMatchButton != null && _startMatchButton.enabledSelf;
+    public bool IsJoinButtonEnabled => _joinRoomButton != null && _joinRoomButton.enabledSelf;
+    public bool IsCopyInviteButtonVisible => _copyInviteButton != null && _copyInviteButton.style.display != DisplayStyle.None;
+    public bool IsCopyInviteButtonEnabled => _copyInviteButton != null && _copyInviteButton.enabledSelf;
     public bool IsOnlineSectionVisible => _onlineSection != null && _onlineSection.style.display == DisplayStyle.Flex;
     public bool IsCompactLayout => _isCompactLayout;
     public SafeAreaInsets AppliedSafeAreaInsets => _appliedSafeAreaInsets;
@@ -197,6 +206,16 @@ namespace Runtime.Presentation
     private void Start()
     {
       EnsureController();
+
+      if(persistDisplayName && string.IsNullOrEmpty(_controller.LocalDisplayName))
+      {
+        string savedName = PlayerDisplayNameUtility.LoadSavedDisplayName();
+        if(!string.IsNullOrEmpty(savedName))
+        {
+          _controller.SetLocalDisplayName(savedName);
+          if(_displayNameField != null) { _displayNameField.SetValueWithoutNotify(savedName); }
+        }
+      }
 
       if(!string.IsNullOrWhiteSpace(Application.absoluteURL)) { _controller.TryApplyLaunchInviteUrl(Application.absoluteURL , autoJoinIfBound : _controller.LobbyClient != null); }
     }
@@ -223,6 +242,9 @@ namespace Runtime.Presentation
 
       _controller = controller ?? new(null , relayBaseUrl , inviteBaseUrl);
       _controller.OnStateChanged += RefreshView;
+
+      if(_displayNameField != null) { _displayNameField.SetValueWithoutNotify(_controller.LocalDisplayName); }
+
       RefreshView();
     }
 
@@ -284,12 +306,13 @@ namespace Runtime.Presentation
       _lobbyPanel.Add(_titleLabel);
       _lobbyPanel.Add(_statusLabel);
       _lobbyPanel.Add(BuildModeSelectorRow());
+      _lobbyPanel.Add(BuildDisplayNameRow());
       _lobbyPanel.Add(BuildRulesCard());
       _lobbyPanel.Add(BuildSeatRosterRow());
       _lobbyPanel.Add(BuildOnlineRoomSection());
       _lobbyPanel.Add(BuildPrimaryStartFooter());
 
-      _actionButtons = new[] { _singlePlayerModeButton , _onlineModeButton , _twoPlayersButton , _threePlayersButton , _fourPlayersButton , _aiFillToggleButton , _randomTurnsToggleButton , _holesToggleButton , _minHolesMinusButton , _minHolesPlusButton , _maxHolesMinusButton , _maxHolesPlusButton , _createRoomButton , _pasteInviteButton , _joinRoomButton , _copyInviteButton , _readyToggleButton , _leaveRoomButton };
+      _actionButtons = new[] { _singlePlayerModeButton , _onlineModeButton , _twoPlayersButton , _threePlayersButton , _fourPlayersButton , _aiFillToggleButton , _randomTurnsToggleButton , _holesToggleButton , _minHolesMinusButton , _minHolesPlusButton , _maxHolesMinusButton , _maxHolesPlusButton , _createRoomButton , _joinRoomButton , _copyInviteButton , _readyToggleButton , _leaveRoomButton };
 
       scrollView.Add(_lobbyPanel);
       _lobbyRoot.Add(scrollView);
@@ -335,6 +358,8 @@ namespace Runtime.Presentation
         }
       }
 
+      if(_displayNameField != null) { _displayNameField.style.height = buttonHeight; }
+
       if(_joinCodeField != null) { _joinCodeField.style.height = buttonHeight; }
     }
 
@@ -348,7 +373,11 @@ namespace Runtime.Presentation
     {
       EnsureController();
       bool applied = _controller.TryApplyLaunchInviteUrl(url , autoJoinIfBound);
-      if(applied && _joinCodeField != null) { _joinCodeField.SetValueWithoutNotify(_controller.PendingJoinCode); }
+      if(applied && _joinCodeField != null)
+      {
+        _joinCodeField.SetValueWithoutNotify(_controller.PendingJoinCode);
+        RefreshJoinButtonState();
+      }
 
       return applied;
     }
@@ -359,6 +388,14 @@ namespace Runtime.Presentation
       if(_seatRoleLabels == null || index < StartIndex || index >= _seatRoleLabels.Length) { return string.Empty; }
 
       return _seatRoleLabels[index].text;
+    }
+
+    public string GetDisplayedSeatTitle(byte seatId)
+    {
+      int index = seatId - ProximityGameState.Player1Id;
+      if(_seatTitleLabels == null || index < StartIndex || index >= _seatTitleLabels.Length) { return string.Empty; }
+
+      return _seatTitleLabels[index].text;
     }
 
     public void InvokeSelectSinglePlayer() => _controller.SetMode(MatchPlayMode.SinglePlayer);
@@ -373,15 +410,28 @@ namespace Runtime.Presentation
 
     public void InvokeToggleHoles() => _controller.SetEnableHoles(!_controller.Config.EnableHoles);
 
-    public void InvokeCreateRoom(uint seed) => _controller.TryCreateRoom(seed , out _);
+    public void InvokeSetDisplayName(string rawName)
+    {
+      EnsureController();
+      _controller.SetLocalDisplayName(rawName);
+      if(_displayNameField != null) { _displayNameField.SetValueWithoutNotify(_controller.LocalDisplayName); }
+    }
 
-    public void InvokePasteInvite() => HandlePasteInviteClicked();
+    public void InvokeSetJoinInputText(string rawInput)
+    {
+      if(_joinCodeField != null) { _joinCodeField.SetValueWithoutNotify(rawInput ?? string.Empty); }
+
+      RefreshJoinButtonState();
+    }
+
+    public void InvokeCreateRoom(uint seed) => _controller.TryCreateRoom(seed , out _);
 
     public void InvokeJoinRoom(string codeOrUrl)
     {
       if(_joinCodeField != null) { _joinCodeField.SetValueWithoutNotify(codeOrUrl ?? string.Empty); }
 
       _controller.TryJoinRoom(codeOrUrl);
+      RefreshJoinButtonState();
     }
 
     public void InvokeToggleReady() => _controller.TryToggleReady();
@@ -406,13 +456,31 @@ namespace Runtime.Presentation
 
     private void HandleRootGeometryChanged(GeometryChangedEvent _) => RefreshViewportLayoutFromElement();
 
+    private void HandleDisplayNameFieldChanged(ChangeEvent<string> evt)
+    {
+      if(_controller == null) { return; }
+
+      _controller.SetLocalDisplayName(evt.newValue);
+      if(Application.isPlaying && persistDisplayName) { PlayerDisplayNameUtility.SaveDisplayName(_controller.LocalDisplayName); }
+    }
+
+    private void HandleDisplayNameFieldFocusOut(FocusOutEvent _)
+    {
+      if(_controller == null || _displayNameField == null) { return; }
+
+      _displayNameField.SetValueWithoutNotify(_controller.LocalDisplayName);
+      if(Application.isPlaying && persistDisplayName) { PlayerDisplayNameUtility.SaveDisplayName(_controller.LocalDisplayName); }
+    }
+
+    private void HandleJoinCodeFieldChanged(ChangeEvent<string> _) => RefreshJoinButtonState();
+
     private void HandleJoinFieldKeyDown(KeyDownEvent evt)
     {
       if(evt.keyCode != KeyCode.Return && evt.keyCode != KeyCode.KeypadEnter) { return; }
 
-      if(_controller == null || _controller.HasJoinedOnlineRoom) { return; }
+      if(_controller == null || _controller.HasJoinedOnlineRoom || _joinCodeField == null || string.IsNullOrWhiteSpace(_joinCodeField.value)) { return; }
 
-      _controller.TryJoinRoom(_joinCodeField != null ? _joinCodeField.value : string.Empty);
+      _controller.TryJoinRoom(_joinCodeField.value);
       evt.StopPropagation();
     }
 
@@ -427,8 +495,16 @@ namespace Runtime.Presentation
 
     private void ReleaseLobbyRoot()
     {
+      if(_displayNameField != null)
+      {
+        _displayNameField.UnregisterValueChangedCallback(HandleDisplayNameFieldChanged);
+        _displayNameField.UnregisterCallback<FocusOutEvent>(HandleDisplayNameFieldFocusOut);
+        _displayNameField = null;
+      }
+
       if(_joinCodeField != null)
       {
+        _joinCodeField.UnregisterValueChangedCallback(HandleJoinCodeFieldChanged);
         _joinCodeField.UnregisterCallback<KeyDownEvent>(HandleJoinFieldKeyDown);
         _joinCodeField = null;
       }
@@ -455,6 +531,36 @@ namespace Runtime.Presentation
 
       row.Add(_singlePlayerModeButton);
       row.Add(_onlineModeButton);
+      return row;
+    }
+
+    private VisualElement BuildDisplayNameRow()
+    {
+      VisualElement row = CreateHorizontalRow(GapSmallPixels);
+      row.style.flexWrap = Wrap.Wrap;
+      row.style.rowGap = GapSmallPixels;
+      row.style.alignItems = Align.Center;
+      row.style.marginBottom = GapMediumPixels;
+
+      Label caption = CreateLabel(DisplayNameCaptionText , HeadingFontSize , MutedTextColour , FontStyle.Bold);
+
+      _displayNameField = new() { maxLength = PlayerDisplayNameUtility.MaxDisplayNameLength , autoCorrection = false , keyboardType = TouchScreenKeyboardType.Default , selectAllOnFocus = true };
+      _displayNameField.textEdition.placeholder = DisplayNamePlaceholderText;
+      _displayNameField.textEdition.hidePlaceholderOnFocus = true;
+      _displayNameField.style.flexGrow = 1f;
+      _displayNameField.style.minWidth = InputMinWidthPixels;
+      _displayNameField.style.height = ButtonHeightPixels;
+      _displayNameField.style.marginLeft = ZeroPixels;
+      _displayNameField.style.marginRight = ZeroPixels;
+      _displayNameField.style.marginTop = ZeroPixels;
+      _displayNameField.style.marginBottom = ZeroPixels;
+      _displayNameField.SetValueWithoutNotify(_controller != null ? _controller.LocalDisplayName : string.Empty);
+      StyleDarkTextInput(_displayNameField);
+      _displayNameField.RegisterValueChangedCallback(HandleDisplayNameFieldChanged);
+      _displayNameField.RegisterCallback<FocusOutEvent>(HandleDisplayNameFieldFocusOut);
+
+      row.Add(caption);
+      row.Add(_displayNameField);
       return row;
     }
 
@@ -574,11 +680,18 @@ namespace Runtime.Presentation
         seatCard.style.flexDirection = FlexDirection.Column;
         seatCard.style.alignItems = Align.Center;
         seatCard.style.justifyContent = Justify.Center;
+        seatCard.style.paddingLeft = GapSmallPixels;
+        seatCard.style.paddingRight = GapSmallPixels;
         seatCard.style.backgroundColor = new StyleColor(BackdropColour);
         ApplyRadius(seatCard , ButtonRadiusPixels);
         ApplyBorder(seatCard , BorderWidthPixels , InactiveBorderColour);
 
-        Label title = CreateLabel($"SEAT {seatId}" , HeadingFontSize , GetSeatColour(seatId) , FontStyle.Bold);
+        Label title = CreateLabel(PlayerDisplayNameUtility.FormatFallbackSeatName(seatId) , HeadingFontSize , GetSeatColour(seatId) , FontStyle.Bold);
+        title.style.maxWidth = Length.Percent(FullPercent);
+        title.style.overflow = Overflow.Hidden;
+        title.style.whiteSpace = WhiteSpace.NoWrap;
+        title.style.textOverflow = TextOverflow.Ellipsis;
+
         Label role = CreateLabel(SeatBadgeEmpty , ControlFontSize , PrimaryTextColour , FontStyle.Bold);
 
         seatCard.Add(title);
@@ -606,15 +719,23 @@ namespace Runtime.Presentation
       ApplyRadius(_onlineSection , ButtonRadiusPixels);
       ApplyBorder(_onlineSection , ThinBorderWidthPixels , InactiveBorderColour);
 
-      VisualElement roomActionsRow = CreateHorizontalRow(GapSmallPixels);
-      roomActionsRow.style.flexWrap = Wrap.Wrap;
-      roomActionsRow.style.rowGap = GapSmallPixels;
-      roomActionsRow.style.alignItems = Align.Center;
-      roomActionsRow.style.marginBottom = GapSmallPixels;
+      VisualElement hostRow = CreateHorizontalRow(GapSmallPixels);
+      hostRow.style.marginBottom = GapSmallPixels;
 
-      _createRoomButton = CreateActionButton("CREATE ROOM" , () => _controller.TryCreateRoom(GenerateRuntimeSeed() , out _));
+      _createRoomButton = CreateActionButton(CreateRoomButtonText , () => _controller.TryCreateRoom(GenerateRuntimeSeed() , out _));
+      _createRoomButton.style.flexGrow = 1f;
+      hostRow.Add(_createRoomButton);
+      _onlineSection.Add(hostRow);
+
+      VisualElement joinRow = CreateHorizontalRow(GapSmallPixels);
+      joinRow.style.flexWrap = Wrap.Wrap;
+      joinRow.style.rowGap = GapSmallPixels;
+      joinRow.style.alignItems = Align.Center;
+      joinRow.style.marginBottom = GapSmallPixels;
 
       _joinCodeField = new() { maxLength = MaxJoinInputLength , autoCorrection = false , keyboardType = TouchScreenKeyboardType.ASCIICapable , selectAllOnFocus = true };
+      _joinCodeField.textEdition.placeholder = JoinCodePlaceholderText;
+      _joinCodeField.textEdition.hidePlaceholderOnFocus = true;
       _joinCodeField.style.flexGrow = 1f;
       _joinCodeField.style.minWidth = InputMinWidthPixels;
       _joinCodeField.style.height = ButtonHeightPixels;
@@ -622,18 +743,16 @@ namespace Runtime.Presentation
       _joinCodeField.style.marginRight = ZeroPixels;
       _joinCodeField.style.marginTop = ZeroPixels;
       _joinCodeField.style.marginBottom = ZeroPixels;
-      _joinCodeField.value = string.Empty;
-      StyleJoinCodeInput(_joinCodeField);
+      _joinCodeField.SetValueWithoutNotify(string.Empty);
+      StyleDarkTextInput(_joinCodeField);
+      _joinCodeField.RegisterValueChangedCallback(HandleJoinCodeFieldChanged);
       _joinCodeField.RegisterCallback<KeyDownEvent>(HandleJoinFieldKeyDown);
 
-      _pasteInviteButton = CreateActionButton(PasteButtonText , HandlePasteInviteClicked);
-      _joinRoomButton = CreateActionButton("JOIN CODE / LINK" , () => _controller.TryJoinRoom(_joinCodeField.value));
+      _joinRoomButton = CreateActionButton(JoinRoomButtonText , () => _controller.TryJoinRoom(_joinCodeField.value));
 
-      roomActionsRow.Add(_createRoomButton);
-      roomActionsRow.Add(_joinCodeField);
-      roomActionsRow.Add(_pasteInviteButton);
-      roomActionsRow.Add(_joinRoomButton);
-      _onlineSection.Add(roomActionsRow);
+      joinRow.Add(_joinCodeField);
+      joinRow.Add(_joinRoomButton);
+      _onlineSection.Add(joinRow);
 
       VisualElement inviteRow = CreateHorizontalRow(GapSmallPixels);
       inviteRow.style.flexWrap = Wrap.Wrap;
@@ -694,6 +813,8 @@ namespace Runtime.Presentation
       ApplyToggleVisual(_singlePlayerModeButton , !isOnline);
       ApplyToggleVisual(_onlineModeButton , isOnline);
 
+      if(_displayNameField != null) { _displayNameField.SetEnabled(_controller.RoomPhase != LobbyRoomPhase.Starting && _controller.RoomPhase != LobbyRoomPhase.InMatch); }
+
       byte activePlayers = _controller.EffectivePlayerCount;
       ApplyToggleVisual(_twoPlayersButton , activePlayers == TwoPlayers);
       ApplyToggleVisual(_threePlayersButton , activePlayers == ThreePlayers);
@@ -734,9 +855,9 @@ namespace Runtime.Presentation
         _copyInviteButton.SetEnabled(!string.IsNullOrEmpty(_controller.InviteUrl));
 
         _createRoomButton.SetEnabled(!inRoom);
+        ApplyToggleVisual(_createRoomButton , !inRoom);
         _joinCodeField.SetEnabled(!inRoom);
-        _pasteInviteButton.SetEnabled(!inRoom);
-        _joinRoomButton.SetEnabled(!inRoom);
+        RefreshJoinButtonState();
 
         _readyToggleButton.text = _controller.LocalReady ? "READY ✓" : "MARK READY";
         ApplyToggleVisual(_readyToggleButton , _controller.LocalReady);
@@ -771,6 +892,14 @@ namespace Runtime.Presentation
       }
     }
 
+    private void RefreshJoinButtonState()
+    {
+      if(_joinRoomButton == null || _controller == null) { return; }
+
+      bool hasJoinInput = _joinCodeField != null && !string.IsNullOrWhiteSpace(_joinCodeField.value);
+      _joinRoomButton.SetEnabled(!_controller.HasJoinedOnlineRoom && hasJoinInput);
+    }
+
     private void RefreshSeatCards(byte activePlayerCount , bool isOnline , bool inRoom)
     {
       RoomSeatRoster roster = _controller.Roster;
@@ -786,10 +915,13 @@ namespace Runtime.Presentation
         bool isLocalSeat = !isOnline ? seatId == ProximityGameState.Player1Id : inRoom && seatId == _controller.LocalSeatId;
         bool isHostSeat = inRoom && seatId == roster.HostPeerId;
 
-        if(isHostSeat && isLocalSeat) { _seatTitleLabels[i].text = $"SEAT {seatId} (YOU / HOST)"; }
-        else if(isLocalSeat) { _seatTitleLabels[i].text = $"SEAT {seatId} (YOU)"; }
-        else if(isHostSeat) { _seatTitleLabels[i].text = $"SEAT {seatId} (HOST)"; }
-        else { _seatTitleLabels[i].text = $"SEAT {seatId}"; }
+        string seatDisplayName = occupancy == LobbySeatOccupancy.Ai || occupancy == LobbySeatOccupancy.Empty ? string.Empty : _controller.GetSeatDisplayName(seatId);
+        string baseLabel = !string.IsNullOrEmpty(seatDisplayName) ? seatDisplayName : PlayerDisplayNameUtility.FormatFallbackSeatName(seatId);
+
+        if(isHostSeat && isLocalSeat) { _seatTitleLabels[i].text = $"{baseLabel} (YOU / HOST)"; }
+        else if(isLocalSeat) { _seatTitleLabels[i].text = $"{baseLabel} (YOU)"; }
+        else if(isHostSeat) { _seatTitleLabels[i].text = $"{baseLabel} (HOST)"; }
+        else { _seatTitleLabels[i].text = baseLabel; }
 
         switch(occupancy)
         {
@@ -823,30 +955,6 @@ namespace Runtime.Presentation
 
       GUIUtility.systemCopyBuffer = _controller.InviteUrl;
       if(_statusLabel != null) { _statusLabel.text = InviteCopiedStatusText; }
-    }
-
-    private void HandlePasteInviteClicked()
-    {
-      if(_controller == null || _controller.HasJoinedOnlineRoom) { return; }
-
-      string clipboardText = GUIUtility.systemCopyBuffer;
-      if(string.IsNullOrWhiteSpace(clipboardText))
-      {
-        if(_statusLabel != null) { _statusLabel.text = ClipboardEmptyStatusText; }
-
-        return;
-      }
-
-      string trimmed = clipboardText.Trim();
-      if(trimmed.Length > MaxJoinInputLength) { trimmed = trimmed.Substring(StartIndex , MaxJoinInputLength); }
-
-      if(_joinCodeField != null)
-      {
-        _joinCodeField.Blur();
-        _joinCodeField.value = trimmed;
-      }
-
-      if(_statusLabel != null) { _statusLabel.text = ClipboardPastedStatusText; }
     }
 
     private void ApplyVisibility()
@@ -885,7 +993,7 @@ namespace Runtime.Presentation
       return button;
     }
 
-    private static void StyleJoinCodeInput(TextField field)
+    private static void StyleDarkTextInput(TextField field)
     {
       VisualElement inputBox = field.Q(TextInputElementName);
       if(inputBox == null) { return; }

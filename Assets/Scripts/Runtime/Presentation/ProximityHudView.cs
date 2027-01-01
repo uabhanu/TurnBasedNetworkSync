@@ -77,6 +77,7 @@ namespace Runtime.Presentation
     private const float ResultsRowGapPixels = 8f;
     private const float StatCaptionFontSize = 10f;
     private const float StatValueFontSize = 15f;
+    private const float TitleMarginRightPixels = 6f;
     private const float TurnIndicatorFontSize = 11f;
     private const float ZeroPixels = 0f;
 
@@ -160,6 +161,10 @@ namespace Runtime.Presentation
     private static readonly Color MutedButtonColour = new Color32(MutedButtonRed , MutedButtonGreen , MutedButtonBlue , FullChannel);
     private static readonly Color OverlayBackdropColour = new Color32(CardRed , CardGreen , CardBlue , BackdropAlpha);
     private static readonly Color SuccessColour = new Color32(SuccessRed , SuccessGreen , SuccessBlue , FullChannel);
+
+    private readonly string[] _resolvedTurnLabels = new string[ProximityGameState.MaxPlayerCount];
+    private readonly string[] _resolvedWinnerHeadlines = new string[ProximityGameState.MaxPlayerCount];
+    private readonly string[] _seatDisplayNames = new string[ProximityGameState.MaxPlayerCount];
 
     private byte _aiSeatMask;
     private SafeAreaInsets _appliedSafeAreaInsets;
@@ -259,6 +264,8 @@ namespace Runtime.Presentation
 
     private void Awake()
     {
+      ResetResolvedLabelsToDefaults();
+
       if(panelRenderer == null) { panelRenderer = GetComponent<PanelRenderer>(); }
 
       if(panelRenderer != null) { panelRenderer.RegisterUIReloadCallback(HandleUIReload); }
@@ -299,10 +306,19 @@ namespace Runtime.Presentation
       _presenter = null;
     }
 
-    public void SetSeatContext(byte localSeatId , byte aiSeatMask)
+    public void SetSeatContext(byte localSeatId , byte aiSeatMask) => SetSeatContext(localSeatId , aiSeatMask , seatDisplayNames : null);
+
+    public void SetSeatContext(byte localSeatId , byte aiSeatMask , string[] seatDisplayNames)
     {
       _localSeatId = localSeatId;
       _aiSeatMask = aiSeatMask;
+
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        string rawName = seatDisplayNames != null && i < seatDisplayNames.Length ? seatDisplayNames[i] : string.Empty;
+        _seatDisplayNames[i] = PlayerDisplayNameUtility.Sanitise(rawName);
+      }
+
       ApplySeatTitles();
     }
 
@@ -379,8 +395,9 @@ namespace Runtime.Presentation
       _hudRoot.Add(BuildMatchResultsOverlay());
       rootContainer.Add(_hudRoot);
 
-      WarmUpLabels();
+      ResetResolvedLabelsToDefaults();
       ApplySeatTitles();
+      WarmUpLabels();
       ApplyLifecycleBanner();
       ApplyRematchButtonState();
 
@@ -575,6 +592,15 @@ namespace Runtime.Presentation
       _hudRoot = null;
     }
 
+    private void ResetResolvedLabelsToDefaults()
+    {
+      for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
+      {
+        _resolvedTurnLabels[i] = TurnIndicatorLabels[i];
+        _resolvedWinnerHeadlines[i] = WinnerHeadlines[i];
+      }
+    }
+
     private VisualElement BuildScoreboardBar()
     {
       _scoreboardBar = new() { name = ScoreboardBarName , pickingMode = PickingMode.Ignore };
@@ -647,7 +673,14 @@ namespace Runtime.Presentation
       headerRow.style.marginBottom = CardHeaderMarginBottomPixels;
 
       titleLabel = CreateLabel(playerTitle , PlayerTitleFontSize , accentColour , FontStyle.Bold);
+      titleLabel.style.flexShrink = 1f;
+      titleLabel.style.marginRight = TitleMarginRightPixels;
+      titleLabel.style.overflow = Overflow.Hidden;
+      titleLabel.style.whiteSpace = WhiteSpace.NoWrap;
+      titleLabel.style.textOverflow = TextOverflow.Ellipsis;
+
       scoreLabel = CreateLabel(string.Empty , PlayerScoreFontSize , primaryTextColour , FontStyle.Bold);
+      scoreLabel.style.flexShrink = ZeroPixels;
 
       headerRow.Add(titleLabel);
       headerRow.Add(scoreLabel);
@@ -707,6 +740,10 @@ namespace Runtime.Presentation
       ApplyBorderRadius(_nextTilePreviewLabel , NextTileBadgeRadiusPixels);
 
       _turnIndicatorLabel = CreateLabel(string.Empty , TurnIndicatorFontSize , player1Colour , FontStyle.Bold);
+      _turnIndicatorLabel.style.maxWidth = Length.Percent(FullPercent);
+      _turnIndicatorLabel.style.overflow = Overflow.Hidden;
+      _turnIndicatorLabel.style.whiteSpace = WhiteSpace.NoWrap;
+      _turnIndicatorLabel.style.textOverflow = TextOverflow.Ellipsis;
 
       _nextTileCard.Add(captionLabel);
       _nextTileCard.Add(_nextTilePreviewLabel);
@@ -882,19 +919,47 @@ namespace Runtime.Presentation
 
     private void ApplySeatTitles()
     {
-      if(_titleLabels == null) { return; }
-
       for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
       {
         byte seatId = (byte)(i + IndexOffset);
-        string title = DefaultPlayerTitles[i];
+        bool isAi = SeatMaskUtility.IsSeatSet(_aiSeatMask , seatId);
+        bool isLocal = _localSeatId == seatId;
+        string customName = _seatDisplayNames[i];
+        bool hasCustomName = !isAi && !string.IsNullOrEmpty(customName);
 
-        if(SeatMaskUtility.IsSeatSet(_aiSeatMask , seatId)) { title = AiPlayerTitles[i]; }
-        else if(_localSeatId == seatId) { title = LocalPlayerTitles[i]; }
+        string title;
+        string turnLabel;
+        string winnerHeadline;
 
-        _titleLabels[i].text = title;
+        if(isAi)
+        {
+          title = AiPlayerTitles[i];
+          turnLabel = TurnIndicatorLabels[i];
+          winnerHeadline = WinnerHeadlines[i];
+        }
+        else if(hasCustomName)
+        {
+          title = isLocal ? $"{customName} (YOU)" : customName;
+          string upperName = customName.ToUpperInvariant();
+          turnLabel = $"{upperName} TURN";
+          winnerHeadline = $"{upperName} WINS!";
+        }
+        else
+        {
+          title = isLocal ? LocalPlayerTitles[i] : DefaultPlayerTitles[i];
+          turnLabel = TurnIndicatorLabels[i];
+          winnerHeadline = WinnerHeadlines[i];
+        }
+
+        _resolvedTurnLabels[i] = turnLabel;
+        _resolvedWinnerHeadlines[i] = winnerHeadline;
+
+        if(_titleLabels != null) { _titleLabels[i].text = title; }
+
         if(_resultsRowNameLabels != null) { _resultsRowNameLabels[i].text = title; }
       }
+
+      if(_isHudInitialised && _hasRenderedInitialState) { ApplyActiveTurnAndNextTile(_lastRenderedState.ActivePlayerId , _lastRenderedState.NextTileValue , _lastRenderedState.MatchPhase , _lastRenderedState.EffectivePlayerCount); }
     }
 
     private void ApplyLifecycleBanner()
@@ -957,7 +1022,8 @@ namespace Runtime.Presentation
       _nextTilePreviewLabel.style.color = new StyleColor(activeText);
       _nextTilePreviewLabel.text = TileValueTextCache.GetLabel(nextTileValue);
 
-      _turnIndicatorLabel.text = matchPhase == MatchPhase.Completed ? MatchCompleteTurnText : TurnIndicatorLabels[activeIndex];
+      string turnLabel = _resolvedTurnLabels[activeIndex] ?? TurnIndicatorLabels[activeIndex];
+      _turnIndicatorLabel.text = matchPhase == MatchPhase.Completed ? MatchCompleteTurnText : turnLabel;
       _turnIndicatorLabel.style.color = new StyleColor(matchPhase == MatchPhase.Completed ? diagnosticsValueColour : activeBackground);
 
       for(int i = StartIndex ; i < ProximityGameState.MaxPlayerCount ; i++)
@@ -993,7 +1059,7 @@ namespace Runtime.Presentation
 
       if(winnerCount == IndexOffset)
       {
-        _resultsHeadlineLabel.text = WinnerHeadlines[winnerIndex];
+        _resultsHeadlineLabel.text = _resolvedWinnerHeadlines[winnerIndex] ?? WinnerHeadlines[winnerIndex];
         _resultsHeadlineLabel.style.color = new StyleColor(GetPlayerAccentColour((byte)(winnerIndex + IndexOffset)));
       }
       else
