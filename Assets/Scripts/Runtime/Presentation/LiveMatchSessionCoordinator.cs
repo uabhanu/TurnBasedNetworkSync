@@ -10,6 +10,7 @@ namespace Runtime.Presentation
   {
     public const float DefaultAiTurnDelaySeconds = 0.45f;
     public const uint DefaultDigestIntervalTicks = 1u;
+    public const int NoHoveredCellIndex = -1;
 
     private const byte UnassignedSeatId = 0;
     private const uint ZeroCount = 0u;
@@ -29,6 +30,8 @@ namespace Runtime.Presentation
     private bool _hasBroadcastInitialState;
     private byte _hostPlayerId;
     private SessionLifecycleState _lastBroadcastLifecycleState;
+    private int _lastBroadcastRemoteHoverCellIndex = NoHoveredCellIndex;
+    private byte _lastBroadcastRemoteHoverPlayerId = UnassignedSeatId;
     private uint _lastBroadcastRollbackCount;
     private ulong _lastBroadcastStateHash;
     private uint _lastBroadcastTick;
@@ -42,6 +45,7 @@ namespace Runtime.Presentation
 
     public event Action<NetworkDiagnosticsSnapshot> OnDiagnosticsChanged;
     public event Action<SessionLifecycleState> OnLifecycleStateChanged;
+    public event Action<byte , int> OnRemoteHoverChanged;
     public event Action OnSessionEnded;
     public event Action<LiveSessionPhase> OnSessionStarted;
     public event Action<ProximityGameState> OnStateChanged;
@@ -152,6 +156,8 @@ namespace Runtime.Presentation
       _phase = LiveSessionPhase.SinglePlayer;
       _hasBroadcastInitialState = false;
       _lastBroadcastLifecycleState = SessionLifecycleState.Inactive;
+      _lastBroadcastRemoteHoverPlayerId = UnassignedSeatId;
+      _lastBroadcastRemoteHoverCellIndex = NoHoveredCellIndex;
 
       OnSessionStarted?.Invoke(_phase);
       BroadcastStateAndDiagnostics(force : true);
@@ -196,6 +202,8 @@ namespace Runtime.Presentation
       _phase = LiveSessionPhase.Online;
       _hasBroadcastInitialState = false;
       _lastBroadcastLifecycleState = reconnectController.State;
+      _lastBroadcastRemoteHoverPlayerId = UnassignedSeatId;
+      _lastBroadcastRemoteHoverCellIndex = NoHoveredCellIndex;
 
       _boundLifecycleObserver?.Bind(reconnectController);
 
@@ -225,6 +233,8 @@ namespace Runtime.Presentation
       if(currentLifecycleState != _lastBroadcastLifecycleState)
       {
         _lastBroadcastLifecycleState = currentLifecycleState;
+        if(currentLifecycleState != SessionLifecycleState.Active) { _session.ClearRemoteHoverPreview(); }
+
         OnLifecycleStateChanged?.Invoke(currentLifecycleState);
       }
 
@@ -236,6 +246,7 @@ namespace Runtime.Presentation
       }
 
       BroadcastStateAndDiagnostics(force : false);
+      BroadcastRemoteHoverIfChanged(force : false);
     }
 
     public bool TrySubmitLocalMove(byte cellIndex)
@@ -245,7 +256,22 @@ namespace Runtime.Presentation
       if(!_session.TrySubmitLocalMove(cellIndex , out _)) { return false; }
 
       BroadcastStateAndDiagnostics(force : false);
+      BroadcastRemoteHoverIfChanged(force : false);
       return true;
+    }
+
+    public bool TrySubmitLocalHoverPreview(byte cellIndex)
+    {
+      if(!IsOnlineSession || !CanLocalPlayerAct) { return false; }
+
+      return _session.TrySendHoverPreview(cellIndex);
+    }
+
+    public bool TryClearLocalHoverPreview()
+    {
+      if(!IsOnlineSession || !CanLocalPlayerAct) { return false; }
+
+      return _session.TryClearHoverPreview();
     }
 
     public bool TryRematchSinglePlayer(uint newMatchSeed)
@@ -277,6 +303,8 @@ namespace Runtime.Presentation
     {
       bool wasActive = _phase != LiveSessionPhase.Lobby;
 
+      if(IsOnlineSession && CanLocalPlayerAct) { _session.TryClearHoverPreview(); }
+
       _boundLifecycleObserver?.Unbind();
       _reconnectController?.Deactivate();
       _reconnectController = null;
@@ -292,6 +320,11 @@ namespace Runtime.Presentation
       _relayBaseUrl = string.Empty;
       _phase = LiveSessionPhase.Lobby;
       _hasBroadcastInitialState = false;
+
+      bool hadRemoteHover = _lastBroadcastRemoteHoverCellIndex != NoHoveredCellIndex || _lastBroadcastRemoteHoverPlayerId != UnassignedSeatId;
+      _lastBroadcastRemoteHoverPlayerId = UnassignedSeatId;
+      _lastBroadcastRemoteHoverCellIndex = NoHoveredCellIndex;
+      if(hadRemoteHover && notifyEnded) { OnRemoteHoverChanged?.Invoke(UnassignedSeatId , NoHoveredCellIndex); }
 
       if(_lastBroadcastLifecycleState != SessionLifecycleState.Inactive)
       {
@@ -335,6 +368,20 @@ namespace Runtime.Presentation
       NetworkDiagnosticsSnapshot snapshot = new() { SimulationTick = _session.CurrentState.SimulationTick , SimulatedRttMs = _simulatedRttMs , RollbackCount = _session.Reconciler.RollbackCount };
 
       OnDiagnosticsChanged?.Invoke(snapshot);
+    }
+
+    private void BroadcastRemoteHoverIfChanged(bool force)
+    {
+      if(_session == null) { return; }
+
+      byte currentPlayerId = _session.HasRemoteHoverPreview ? _session.RemoteHoveredPlayerId : UnassignedSeatId;
+      int currentCellIndex = _session.HasRemoteHoverPreview ? _session.RemoteHoveredCellIndex : NoHoveredCellIndex;
+
+      if(!force && currentPlayerId == _lastBroadcastRemoteHoverPlayerId && currentCellIndex == _lastBroadcastRemoteHoverCellIndex) { return; }
+
+      _lastBroadcastRemoteHoverPlayerId = currentPlayerId;
+      _lastBroadcastRemoteHoverCellIndex = currentCellIndex;
+      OnRemoteHoverChanged?.Invoke(currentPlayerId , currentCellIndex);
     }
   }
 }

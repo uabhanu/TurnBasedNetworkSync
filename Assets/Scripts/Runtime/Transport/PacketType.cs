@@ -6,6 +6,7 @@ namespace Runtime.Transport
     MatchHandshake = 1 ,
     Command = 2 ,
     StateHashDigest = 3 ,
-    SnapshotResync = 4
+    SnapshotResync = 4 ,
+    HoverPreview = 5
   }
 }

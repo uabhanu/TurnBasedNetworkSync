@@ -27,6 +27,7 @@ namespace Tests.Editor.Transport
     private const uint SequenceNumberOne = 1u;
     private const uint TestSeed = 1337u;
     private const byte ThreePlayers = 3;
+    private const uint TickOne = 1u;
     private const uint TickZero = 0u;
     private const byte TileValueTen = 10;
     private const long ZeroAllocatedBytes = 0L;
@@ -299,6 +300,123 @@ namespace Tests.Editor.Transport
       Assert.That(host.Metrics.CommandsReceived , Is.EqualTo(ExpectedZeroCount));
     }
 
+    [Test]
+    public void RemoteHoverPreview_BroadcastAndClear_UpdatesPeerWithoutMutatingSimulationOrAllocating()
+    {
+      WarmUpJitPaths();
+
+      LoopbackTransportHub hub = new();
+      ProximityPeerSession host = new(new() , hub.RegisterPeer(ProximityGameState.Player1Id) , ProximityGameState.Player1Id , DigestIntervalOneTick);
+      ProximityPeerSession client = new(new() , hub.RegisterPeer(ProximityGameState.Player2Id) , ProximityGameState.Player1Id , DigestIntervalOneTick);
+
+      host.StartHostMatch(TestSeed , ProximityGameState.MinPlayerCount);
+      client.Poll();
+
+      uint initialTick = client.CurrentState.SimulationTick;
+      ulong initialHostHash = host.CurrentStateHash;
+      ulong initialClientHash = client.CurrentStateHash;
+      uint initialCommandsSent = host.Metrics.CommandsSent;
+      uint initialCommandsReceived = client.Metrics.CommandsReceived;
+
+      long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+
+      bool hoverSent = host.TrySendHoverPreview(CellTwo);
+      client.Poll();
+
+      bool hasHoverAfterSend = client.HasRemoteHoverPreview;
+      byte hoveredPlayerAfterSend = client.RemoteHoveredPlayerId;
+      byte hoveredCellAfterSend = client.RemoteHoveredCellIndex;
+
+      bool clearSent = host.TryClearHoverPreview();
+      client.Poll();
+
+      bool hasHoverAfterClear = client.HasRemoteHoverPreview;
+      byte hoveredCellAfterClear = client.RemoteHoveredCellIndex;
+
+      long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+      Assert.That(allocatedBytes , Is.EqualTo(ZeroAllocatedBytes));
+      Assert.That(hoverSent , Is.True);
+      Assert.That(hasHoverAfterSend , Is.True);
+      Assert.That(hoveredPlayerAfterSend , Is.EqualTo(ProximityGameState.Player1Id));
+      Assert.That(hoveredCellAfterSend , Is.EqualTo(CellTwo));
+      Assert.That(clearSent , Is.True);
+      Assert.That(hasHoverAfterClear , Is.False);
+      Assert.That(hoveredCellAfterClear , Is.EqualTo(HoverPreviewPacket.ClearedCellIndex));
+      Assert.That(client.CurrentState.SimulationTick , Is.EqualTo(initialTick));
+      Assert.That(client.CurrentStateHash , Is.EqualTo(initialClientHash));
+      Assert.That(host.CurrentStateHash , Is.EqualTo(initialHostHash));
+      Assert.That(host.Metrics.CommandsSent , Is.EqualTo(initialCommandsSent));
+      Assert.That(client.Metrics.CommandsReceived , Is.EqualTo(initialCommandsReceived));
+      Assert.That(client.Metrics.DesyncCount , Is.EqualTo(ExpectedZeroCount));
+    }
+
+    [Test]
+    public void RemoteHoverPreview_ClearsOnMoveAndRejectsInactiveSpoofedStaleOrOccupiedTargets()
+    {
+      LoopbackTransportHub hub = new();
+      LoopbackNetworkTransport hostTransport = hub.RegisterPeer(ProximityGameState.Player1Id);
+      LoopbackNetworkTransport peer2Transport = hub.RegisterPeer(ProximityGameState.Player2Id);
+      LoopbackNetworkTransport peer3Transport = hub.RegisterPeer(ProximityGameState.Player3Id);
+
+      ProximityPeerSession host = new(new() , hostTransport , ProximityGameState.Player1Id , DigestIntervalOneTick);
+      ProximityPeerSession peer2 = new(new() , peer2Transport , ProximityGameState.Player1Id , DigestIntervalOneTick);
+      ProximityPeerSession peer3 = new(new() , peer3Transport , ProximityGameState.Player1Id , DigestIntervalOneTick);
+
+      host.StartHostMatch(TestSeed , ThreePlayers);
+      peer2.Poll();
+      peer3.Poll();
+
+      byte[] buffer = new byte[ProximityPacketCodec.MaxPacketSize];
+      byte outOfBoundsCell = (byte)ProximityGameState.TotalCells;
+
+      // 1. Inactive seat cannot send hover previews during Player 1's turn
+      Assert.That(peer2.TrySendHoverPreview(CellOne) , Is.False);
+      host.Poll();
+      Assert.That(host.HasRemoteHoverPreview , Is.False);
+
+      // 2. Out-of-bounds cell index rejected locally
+      Assert.That(host.TrySendHoverPreview(outOfBoundsCell) , Is.False);
+
+      // 3. Peer 3 spoofs Player 1 hover -> rejected
+      HoverPreviewPacket spoofedHover = new() { SimulationTick = TickZero , SenderPlayerId = ProximityGameState.Player1Id , CellIndex = CellTwo };
+      ProximityPacketCodec.TryEncodeHoverPreview(in spoofedHover , buffer , out int spoofedBytes);
+      peer3Transport.TryBroadcast(new ReadOnlySpan<byte>(buffer , ZeroOffset , spoofedBytes) , TransportDeliveryMode.Unreliable);
+      peer2.Poll();
+      host.Poll();
+      Assert.That(peer2.HasRemoteHoverPreview , Is.False);
+      Assert.That(host.HasRemoteHoverPreview , Is.False);
+
+      // 4. Stale/future tick hover from active seat -> rejected
+      HoverPreviewPacket mismatchedTickHover = new() { SimulationTick = TickOne , SenderPlayerId = ProximityGameState.Player1Id , CellIndex = CellTwo };
+      ProximityPacketCodec.TryEncodeHoverPreview(in mismatchedTickHover , buffer , out int staleBytes);
+      hostTransport.TryBroadcast(new ReadOnlySpan<byte>(buffer , ZeroOffset , staleBytes) , TransportDeliveryMode.Unreliable);
+      peer2.Poll();
+      Assert.That(peer2.HasRemoteHoverPreview , Is.False);
+
+      // 5. Valid Player 1 hover displays on Peer 2, then clears immediately when Player 1 commits the move
+      Assert.That(host.TrySendHoverPreview(CellZero) , Is.True);
+      peer2.Poll();
+      Assert.That(peer2.HasRemoteHoverPreview , Is.True);
+      Assert.That(peer2.RemoteHoveredPlayerId , Is.EqualTo(ProximityGameState.Player1Id));
+      Assert.That(peer2.RemoteHoveredCellIndex , Is.EqualTo(CellZero));
+
+      Assert.That(host.TrySubmitLocalMove(CellZero , out _) , Is.True);
+      peer2.Poll();
+      peer3.Poll();
+      host.Poll();
+      Assert.That(peer2.HasRemoteHoverPreview , Is.False);
+      Assert.That(peer2.RemoteHoveredCellIndex , Is.EqualTo(HoverPreviewPacket.ClearedCellIndex));
+
+      // 6. Player 2 cannot hover the now-occupied CellZero, but can hover empty CellOne
+      Assert.That(peer2.TrySendHoverPreview(CellZero) , Is.False);
+      Assert.That(peer2.TrySendHoverPreview(CellOne) , Is.True);
+      host.Poll();
+      Assert.That(host.HasRemoteHoverPreview , Is.True);
+      Assert.That(host.RemoteHoveredPlayerId , Is.EqualTo(ProximityGameState.Player2Id));
+      Assert.That(host.RemoteHoveredCellIndex , Is.EqualTo(CellOne));
+    }
+
     private static void PollAll(ProximityPeerSession peer1 , ProximityPeerSession peer2 , ProximityPeerSession peer3 , ProximityPeerSession peer4)
     {
       peer1.Poll();
@@ -322,6 +440,10 @@ namespace Tests.Editor.Transport
       ProximityPeerSession client = new(clientReconciler , hub.RegisterPeer(ProximityGameState.Player2Id) , ProximityGameState.Player1Id , DigestIntervalOneTick);
 
       host.StartHostMatch(TestSeed , ProximityGameState.MinPlayerCount);
+      client.Poll();
+      host.TrySendHoverPreview(CellTwo);
+      client.Poll();
+      host.TryClearHoverPreview();
       client.Poll();
       host.TrySubmitLocalMove(CellZero , out _);
       client.Poll();
