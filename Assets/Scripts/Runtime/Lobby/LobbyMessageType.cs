@@ -9,6 +9,8 @@ namespace Runtime.Lobby
     MatchHandshake = 4 ,
     RoomError = 5 ,
     RejoinSeat = 6 ,
-    RejoinAck = 7
+    RejoinAck = 7 ,
+    SetDisplayName = 8 ,
+    SeatProfiles = 9
   }
 }
